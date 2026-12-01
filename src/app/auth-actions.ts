@@ -13,12 +13,16 @@ export async function signInGoogle(formData: FormData) {
   await signIn("google", { redirectTo: next.startsWith("/") && !next.startsWith("//") ? next : "/" });
 }
 
-export async function signInDev(formData: FormData) {
+export async function signInPasscode(formData: FormData) {
   try {
-    await signIn("dev", { email: String(formData.get("email") ?? ""), redirectTo: "/" });
+    await signIn("passcode", {
+      name: String(formData.get("name") ?? ""),
+      passcode: String(formData.get("passcode") ?? ""),
+      redirectTo: "/",
+    });
   } catch (e) {
     // signIn throws a redirect on success; only map real auth failures.
-    if (e instanceof AuthError) redirect("/login?error=domain");
+    if (e instanceof AuthError) redirect("/login?error=passcode");
     throw e;
   }
 }

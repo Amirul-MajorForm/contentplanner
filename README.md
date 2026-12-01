@@ -25,7 +25,7 @@ npm run db:seed             # sample clients and ideas (skipped if clients exist
 npm run dev
 ```
 
-Open http://localhost:3000. Without Google credentials, set `AUTH_DEV_LOGIN=1` in `.env` and use the **Dev sign-in** form on `/login` with any `@majorform.co` address. Dev sign-in is always off when `NODE_ENV=production`.
+Open http://localhost:3000. With `AUTH_GOOGLE_ID` empty you get **passcode sign-in**: type your name (and `TEAM_PASSCODE` if you set one).
 
 Reseed from scratch locally (deletes all clients and ideas): `SEED_FORCE=1 npm run db:seed`.
 
@@ -39,7 +39,8 @@ See `.env.example` for the full list with comments.
 |---|---|---|
 | `DATABASE_URL` | Phase 1 | Railway: `${{Postgres.DATABASE_URL}}` |
 | `AUTH_SECRET` | Phase 1 | `npx auth secret` or `openssl rand -base64 32` |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Phase 1 | Google OAuth web client |
+| `TEAM_PASSCODE` | Passcode mode | Shared passcode, required in production when Google isn't set up |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Optional | Google OAuth web client. When set, Google sign-in replaces the passcode |
 | `ALLOWED_EMAILS` | Optional | Comma-separated exceptions to the `@majorform.co` rule (freelancers) |
 | `AUTH_TRUST_HOST` | Phase 1 | `true` on Railway |
 | `APP_URL` | Phase 1 | Public URL, e.g. `https://content.majorform.co` |
@@ -49,7 +50,11 @@ See `.env.example` for the full list with comments.
 
 The first real person to sign in becomes `admin`; everyone after is `member`.
 
-### Google sign-in
+### Sign-in modes
+
+Until Google is set up, the app runs in **passcode mode**: each person types their name plus the shared `TEAM_PASSCODE`. Their account is keyed by name (`name@team.local`), so use the same name each time. Setting `AUTH_GOOGLE_ID` switches the app to Google sign-in; passcode accounts are then no longer used for new sign-ins (their ideas and votes stay).
+
+### Google sign-in (later)
 
 1. Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID → Web application.
 2. Authorised redirect URI: `{APP_URL}/api/auth/callback/google` (add `http://localhost:3000/api/auth/callback/google` for local).
@@ -62,8 +67,8 @@ The first real person to sign in becomes `admin`; everyone after is `member`.
    - build: `npm run build` (runs `prisma generate` + `next build`)
    - start: `npm start` (runs `prisma migrate deploy`, seeds only if the database is empty, then `next start`)
    - health check: `/api/health` (checks the database)
-3. On the `web` service, set variables: `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_TRUST_HOST=true`, `APP_URL`, and `ALLOWED_EMAILS` if needed.
-4. Generate a Railway domain (Settings → Networking), put it in `APP_URL`, and add its callback URL to the Google OAuth client.
+3. On the `web` service, set variables: `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `AUTH_SECRET`, `AUTH_TRUST_HOST=true`, `APP_URL`, and `TEAM_PASSCODE`. Add `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` later to switch to Google sign-in.
+4. Generate a Railway domain (Settings → Networking) and put it in `APP_URL` (with Google: also add its callback URL to the OAuth client).
 5. Phase 2: add a **Storage Bucket** (region nearest Singapore) and reference its credentials into `web`.
 6. Custom domain `content.majorform.co`: to be confirmed before setup.
 

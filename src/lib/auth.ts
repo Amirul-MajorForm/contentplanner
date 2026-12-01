@@ -2,6 +2,7 @@ import NextAuth, { type NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import { redirect } from "next/navigation";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 
 const TEAM_DOMAIN = "majorform.co";
@@ -17,29 +18,49 @@ export function isAllowedEmail(email: string | null | undefined) {
   return extra.includes(e);
 }
 
-/** Local-only shortcut so the app can be run without Google credentials. */
-export const devLoginEnabled =
-  process.env.NODE_ENV !== "production" && process.env.AUTH_DEV_LOGIN === "1";
+/**
+ * Sign-in modes:
+ * - "google": Google sign-in, @majorform.co only (used when AUTH_GOOGLE_ID is set).
+ * - "passcode": name + shared TEAM_PASSCODE (used until Google is set up).
+ *   In production a TEAM_PASSCODE is required, otherwise nobody can sign in.
+ */
+export const authMode: "google" | "passcode" = process.env.AUTH_GOOGLE_ID ? "google" : "passcode";
+export const passcodeRequired = process.env.NODE_ENV === "production" || !!process.env.TEAM_PASSCODE;
+export const passcodeMisconfigured = authMode === "passcode" && process.env.NODE_ENV === "production" && !process.env.TEAM_PASSCODE;
+
+function passcodeMatches(given: string) {
+  const expected = process.env.TEAM_PASSCODE ?? "";
+  if (!expected) return !passcodeRequired;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+/** Passcode users get a stable placeholder email derived from their name. */
+export function passcodeEmail(name: string) {
+  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "");
+  return slug ? `${slug}@team.local` : null;
+}
 
 const providers: NextAuthConfig["providers"] = [];
-if (process.env.AUTH_GOOGLE_ID) {
+if (authMode === "google") {
   providers.push(
     Google({
       // Hint Google to show majorform.co accounts first. Still enforced in signIn below.
       authorization: { params: { hd: TEAM_DOMAIN, prompt: "select_account" } },
     }),
   );
-}
-if (devLoginEnabled) {
+} else {
   providers.push(
     Credentials({
-      id: "dev",
-      name: "Dev sign-in",
-      credentials: { email: { label: "Email" } },
+      id: "passcode",
+      name: "Team passcode",
+      credentials: { name: { label: "Name" }, passcode: { label: "Passcode", type: "password" } },
       authorize: async (creds) => {
-        const email = String(creds?.email ?? "").toLowerCase();
-        if (!isAllowedEmail(email)) return null;
-        return { email, name: email.split("@")[0] };
+        const name = String(creds?.name ?? "").trim().slice(0, 60);
+        const email = passcodeEmail(name);
+        if (!email || !passcodeMatches(String(creds?.passcode ?? ""))) return null;
+        return { email, name };
       },
     }),
   );
@@ -53,6 +74,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     async signIn({ user, profile }) {
       const email = user.email ?? profile?.email;
+      if (authMode === "passcode") return !!email?.endsWith("@team.local");
       if (!isAllowedEmail(email)) return "/login?error=domain";
       if (profile && profile.email_verified === false) return "/login?error=domain";
       return true;
