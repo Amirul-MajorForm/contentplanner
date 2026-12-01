@@ -1,0 +1,198 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import type { Accent } from "@prisma/client";
+import { Icon } from "./Icon";
+import { ToastProvider } from "./Toast";
+import { QuickCapture } from "./QuickCapture";
+import { signOutAction } from "@/app/auth-actions";
+
+export type ShellClient = { id: string; name: string; accent: Accent };
+export type ShellUser = { id: string; name: string; email: string };
+
+type ShellCtx = {
+  client: ShellClient;
+  clients: ShellClient[];
+  user: ShellUser;
+  openDrawer: () => void;
+  openCapture: () => void;
+};
+const Ctx = createContext<ShellCtx | null>(null);
+export function useShell() {
+  const c = useContext(Ctx);
+  if (!c) throw new Error("useShell outside Shell");
+  return c;
+}
+
+function useTheme() {
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  useEffect(() => {
+    setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+  }, []);
+  const toggle = useCallback(() => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    document.cookie = `theme=${next}; path=/; max-age=31536000; samesite=lax`;
+    setTheme(next);
+  }, []);
+  return { theme, toggle };
+}
+
+export function Shell({
+  client,
+  clients,
+  user,
+  children,
+}: {
+  client: ShellClient;
+  clients: ShellClient[];
+  user: ShellUser;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [drawer, setDrawer] = useState(false);
+  const [capture, setCapture] = useState(false);
+  const { theme, toggle } = useTheme();
+
+  useEffect(() => setDrawer(false), [pathname]);
+  useEffect(() => {
+    document.cookie = `lastClient=${client.id}; path=/; max-age=31536000; samesite=lax`;
+  }, [client.id]);
+
+  // Keyboard: "n" new idea (when not typing).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || t.closest("input, textarea, select, [contenteditable]")) return;
+      if (e.key === "n") {
+        e.preventDefault();
+        setCapture(true);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const base = `/c/${client.id}`;
+  const section = pathname.startsWith(`${base}/shoots`)
+    ? "shoots"
+    : pathname.startsWith(`${base}/frameio`)
+      ? "frameio"
+      : "ideas";
+  const onDetail = pathname.includes("/ideas/");
+
+  const nav = [
+    { id: "ideas", label: "Ideas", icon: "bulb", href: base },
+    { id: "calendar", label: "Calendar", icon: "calendar", href: null },
+    { id: "shoots", label: "Shoots", icon: "video", href: `${base}/shoots` },
+    { id: "frameio", label: "Frame.io cuts", icon: "link", href: `${base}/frameio` },
+  ];
+
+  return (
+    <Ctx.Provider
+      value={{ client, clients, user, openDrawer: () => setDrawer(true), openCapture: () => setCapture(true) }}
+    >
+      <ToastProvider>
+        <div className={`shell ${onDetail ? "" : "has-bottom-nav"}`} data-accent={client.accent}>
+          <div className="scrim only-mobile" data-open={drawer} onClick={() => setDrawer(false)} />
+          <aside className="sidebar" data-open={drawer} aria-label="Main menu">
+            <div className="logo">
+              <div className="logo-mark" />
+              <span className="logo-word">MajorForm Studio</span>
+              <button
+                type="button"
+                className="close-btn only-mobile"
+                style={{ marginLeft: "auto", background: "var(--sb-hover)", color: "var(--sb-text-active)" }}
+                onClick={() => setDrawer(false)}
+                aria-label="Close menu"
+              >
+                ×
+              </button>
+            </div>
+            <div>
+              <div className="sb-label">Client</div>
+              <div className="sb-select-wrap">
+                <label htmlFor="client-switch" className="sr-only">
+                  Client
+                </label>
+                <select
+                  id="client-switch"
+                  className="sb-select"
+                  value={client.id}
+                  onChange={(e) => router.push(`/c/${e.target.value}`)}
+                >
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <Icon name="down" size={16} />
+              </div>
+            </div>
+            <nav>
+              <div className="sb-label">Main menu</div>
+              <div className="nav">
+                {nav.map((n) =>
+                  n.href ? (
+                    <Link
+                      key={n.id}
+                      href={n.href}
+                      className="nav-item"
+                      aria-current={section === n.id ? "page" : undefined}
+                    >
+                      <Icon name={n.icon} />
+                      {n.label}
+                    </Link>
+                  ) : (
+                    <span key={n.id} className="nav-item" aria-disabled="true">
+                      <Icon name={n.icon} />
+                      {n.label}
+                      <span className="nav-soon">Soon</span>
+                    </span>
+                  ),
+                )}
+              </div>
+            </nav>
+            <div className="sb-bottom">
+              <button type="button" className="nav-item" onClick={toggle}>
+                <Icon name={theme === "dark" ? "sun" : "moon"} />
+                {theme === "dark" ? "Light mode" : "Dark mode"}
+              </button>
+              <form action={signOutAction}>
+                <button type="submit" className="nav-item" title={user.email}>
+                  <Icon name="logout" />
+                  Sign out <span style={{ marginLeft: "auto", fontSize: 12 }}>{user.name.split(" ")[0]}</span>
+                </button>
+              </form>
+            </div>
+          </aside>
+
+          <div className="main">{children}</div>
+
+          {!onDetail && (
+            <nav className="bottom-nav" aria-label="Sections">
+              <Link href={base} aria-current={section === "ideas" ? "page" : undefined}>
+                <Icon name="bulb" size={22} />
+                Ideas
+              </Link>
+              <Link href={`${base}/shoots`} aria-current={section === "shoots" ? "page" : undefined}>
+                <Icon name="video" size={22} />
+                Shoots
+              </Link>
+              <Link href={`${base}/frameio`} aria-current={section === "frameio" ? "page" : undefined}>
+                <Icon name="link" size={22} />
+                Frame.io
+              </Link>
+            </nav>
+          )}
+
+          {capture && <QuickCapture onClose={() => setCapture(false)} />}
+        </div>
+      </ToastProvider>
+    </Ctx.Provider>
+  );
+}

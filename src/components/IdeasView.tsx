@@ -1,0 +1,311 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Format, Stage } from "@prisma/client";
+import { Icon } from "./Icon";
+import { useShell } from "./Shell";
+import type { IdeaListItem } from "@/lib/ideas";
+import { DASH, FORMATS, FORMAT_LABEL, STAGES, platformsText } from "@/lib/constants";
+import { daysFromToday, fmtAge, fmtDay, monthName } from "@/lib/dates";
+
+type Props = {
+  ideas: IdeaListItem[];
+  initialStage: Stage;
+  initialFormat: Format | "all";
+  initialQuery: string;
+};
+
+function needsDecision(i: IdeaListItem) {
+  if (i.stage !== "idea" && i.stage !== "shortlist") return false;
+  const d = daysFromToday(i.voteClosesAt);
+  return d !== null && d <= 0;
+}
+
+function plural(n: number, one: string, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+export function IdeasView({ ideas, initialStage, initialFormat, initialQuery }: Props) {
+  const { client, openDrawer, openCapture } = useShell();
+  const [stage, setStage] = useState<Stage>(initialStage);
+  const [format, setFormat] = useState<Format | "all">(initialFormat);
+  const [query, setQuery] = useState(initialQuery);
+  const [searchOpen, setSearchOpen] = useState(!!initialQuery);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const desktopSearchRef = useRef<HTMLInputElement>(null);
+
+  // Keep filters in the URL so they can be shared, without a server round trip.
+  useEffect(() => {
+    const p = new URLSearchParams();
+    if (stage !== "idea") p.set("stage", stage);
+    if (format !== "all") p.set("format", format);
+    if (query.trim()) p.set("q", query.trim());
+    const qs = p.toString();
+    window.history.replaceState(null, "", qs ? `?${qs}` : window.location.pathname);
+  }, [stage, format, query]);
+
+  // "/" focuses search.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key !== "/" || t.closest("input, textarea, select")) return;
+      e.preventDefault();
+      if (window.matchMedia("(min-width: 768px)").matches) desktopSearchRef.current?.focus();
+      else {
+        setSearchOpen(true);
+        setTimeout(() => searchRef.current?.focus(), 0);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const q = query.trim().toLowerCase();
+  const matching = useMemo(
+    () =>
+      q
+        ? ideas.filter((i) =>
+            [i.title, i.notes ?? "", i.ownerName ?? ""].some((s) => s.toLowerCase().includes(q)),
+          )
+        : ideas,
+    [ideas, q],
+  );
+
+  const stageCounts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const i of matching) c[i.stage] = (c[i.stage] ?? 0) + 1;
+    return c;
+  }, [matching]);
+
+  const inStage = matching.filter((i) => i.stage === stage);
+  const formatCounts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const i of inStage) c[i.format] = (c[i.format] ?? 0) + 1;
+    return c;
+  }, [inStage]);
+  const visible = format === "all" ? inStage : inStage.filter((i) => i.format === format);
+
+  const visibleStages = STAGES.filter((s) => (stageCounts[s.id] ?? 0) > 0 || s.id === stage);
+  const archivedCount = stageCounts.archived ?? 0;
+
+  // Groups
+  const decision = visible.filter(needsDecision);
+  const rest = visible.filter((i) => !needsDecision(i));
+  let groups: { label: string; items: IdeaListItem[] }[];
+  if (stage === "confirmed") {
+    const sorted = [...rest].sort(
+      (a, b) => (a.shootDate ? Date.parse(a.shootDate) : Infinity) - (b.shootDate ? Date.parse(b.shootDate) : Infinity),
+    );
+    groups = [{ label: "By shoot date", items: sorted }];
+  } else if (stage === "posted" || stage === "archived") {
+    groups = [{ label: stage === "posted" ? "Posted" : "Archived", items: rest }];
+  } else {
+    const week = rest.filter((i) => -(daysFromToday(i.createdAt) ?? 99) < 7);
+    const older = rest.filter((i) => -(daysFromToday(i.createdAt) ?? 99) >= 7);
+    groups = [
+      { label: "New this week", items: week },
+      { label: "Earlier", items: older },
+    ];
+  }
+  if (decision.length) groups.unshift({ label: "Needs a decision", items: decision });
+  groups = groups.filter((g) => g.items.length);
+
+  const total = ideas.filter((i) => i.stage !== "archived").length;
+
+  const stageSeg = (
+    <div className="seg" role="tablist" aria-label="Stage">
+      {visibleStages.map((s) => (
+        <button
+          key={s.id}
+          type="button"
+          role="tab"
+          aria-selected={stage === s.id}
+          onClick={() => {
+            setStage(s.id);
+            setFormat("all");
+          }}
+        >
+          {s.label}
+          {stageCounts[s.id] ? <span className="count">{stageCounts[s.id]}</span> : null}
+        </button>
+      ))}
+      {stage === "archived" && (
+        <button type="button" role="tab" aria-selected>
+          Archived <span className="count">{archivedCount}</span>
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      <header className="header">
+        <div className="header-row">
+          <button type="button" className="icon-btn alt only-mobile" onClick={openDrawer} aria-label="Open menu">
+            <Icon name="menu" size={20} />
+          </button>
+          <div className="header-title">
+            <h1>
+              <span className="only-mobile">{client.name}</span>
+              <span className="only-desktop">Ideas</span>
+            </h1>
+            <div className="sub">
+              <span className="only-mobile">Content planner · {monthName()}</span>
+              <span className="only-desktop">
+                {client.name} · {monthName()} · {plural(total, "idea")}
+              </span>
+            </div>
+          </div>
+          <div className="header-controls only-desktop">
+            {stageSeg}
+            <label className="sr-only" htmlFor="search-desktop">
+              Search ideas
+            </label>
+            <input
+              id="search-desktop"
+              ref={desktopSearchRef}
+              className="input"
+              style={{ width: 220 }}
+              type="search"
+              placeholder="Search ideas"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <button type="button" className="btn btn-primary" onClick={openCapture} title="New idea (n)">
+              <Icon name="plus" size={15} /> New idea
+            </button>
+          </div>
+          <button
+            type="button"
+            className="icon-btn only-mobile"
+            aria-label={searchOpen ? "Close search" : "Search ideas"}
+            aria-expanded={searchOpen}
+            onClick={() => {
+              if (searchOpen) setQuery("");
+              setSearchOpen(!searchOpen);
+              if (!searchOpen) setTimeout(() => searchRef.current?.focus(), 0);
+            }}
+          >
+            <Icon name={searchOpen ? "x" : "search"} size={20} />
+          </button>
+        </div>
+        {searchOpen && (
+          <div className="header-second only-mobile">
+            <label className="sr-only" htmlFor="search-mobile">
+              Search ideas
+            </label>
+            <input
+              id="search-mobile"
+              ref={searchRef}
+              className="input"
+              type="search"
+              placeholder={`Search ${client.name} ideas`}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+        )}
+        <div className="header-second only-mobile">{stageSeg}</div>
+      </header>
+
+      <div className="content content-narrow">
+        {inStage.length > 0 && (
+          <div className="chips" role="group" aria-label="Format">
+            <button type="button" className="chip" aria-pressed={format === "all"} onClick={() => setFormat("all")}>
+              All
+            </button>
+            {FORMATS.filter((f) => formatCounts[f.id] || format === f.id).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className="chip"
+                aria-pressed={format === f.id}
+                onClick={() => setFormat(format === f.id ? "all" : f.id)}
+              >
+                {f.plural} ({formatCounts[f.id] ?? 0})
+              </button>
+            ))}
+          </div>
+        )}
+
+        {groups.map((g) => (
+          <section key={g.label} aria-label={g.label} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <h2 className="group-label" style={{ margin: "4px 0 0" }}>
+              {g.label}
+            </h2>
+            <div className="idea-list">
+              {g.items.map((i) => (
+                <IdeaRow key={i.id} idea={i} clientId={client.id} alert={g.label === "Needs a decision"} />
+              ))}
+            </div>
+          </section>
+        ))}
+
+        {visible.length === 0 && (
+          <div className="card empty">
+            {q
+              ? `No ideas match “${query.trim()}” in ${stage === "idea" ? "Ideas" : stage}.`
+              : stage === "idea"
+                ? "No ideas yet. Tap “New idea” to add the first one."
+                : `Nothing in ${STAGES.find((s) => s.id === stage)?.label ?? stage} yet.`}
+          </div>
+        )}
+
+        <div style={{ display: "flex", justifyContent: "center" }}>
+          {stage === "archived" ? (
+            <button type="button" className="btn-link" onClick={() => setStage("idea")}>
+              ← Back to ideas
+            </button>
+          ) : archivedCount > 0 ? (
+            <button type="button" className="btn-link" style={{ color: "var(--text-muted)" }} onClick={() => setStage("archived")}>
+              Show archived ({archivedCount})
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <button type="button" className="fab" onClick={openCapture}>
+        <Icon name="plus" size={20} /> New idea
+      </button>
+    </>
+  );
+}
+
+function IdeaRow({ idea: i, clientId, alert }: { idea: IdeaListItem; clientId: string; alert: boolean }) {
+  const score = i.keep - i.pass;
+  const votes = i.keep + i.pass;
+
+  let tag: React.ReactNode;
+  if (alert) {
+    const d = daysFromToday(i.voteClosesAt) ?? 0;
+    tag = <span className="pill pill-warn">{d === 0 ? "Vote closes today" : "Vote closed, confirm?"}</span>;
+  } else if (i.stage === "confirmed") {
+    tag = <span className="tag">{i.shootDate ? `Shoot ${fmtDay(i.shootDate)}` : "No shoot date"}</span>;
+  } else if (votes === 0) {
+    tag = <span className="tag" aria-label="No votes yet">{DASH}</span>;
+  } else {
+    tag = (
+      <span className={`tag ${score > 0 ? "good" : score < 0 ? "bad" : ""}`} title={`${i.keep} keep, ${i.pass} pass`}>
+        {score > 0 ? "▲" : score < 0 ? "▼" : ""} {Math.abs(score)}
+      </span>
+    );
+  }
+
+  const meta = [i.ownerName ?? "No owner", fmtAge(i.createdAt)];
+  if (votes) meta.push(plural(votes, "vote"));
+  if (i.comments) meta.push(plural(i.comments, "comment"));
+  if (!votes && !i.comments) meta.push(i.refs ? "Reference attached" : "No votes yet");
+
+  return (
+    <Link href={`/c/${clientId}/ideas/${i.id}`} className={`idea-row ${alert ? "alert" : ""}`} title={i.title}>
+      <div className="top">
+        <span className="pill pill-accent">{FORMAT_LABEL[i.format]}</span>
+        <span className="plat">{platformsText(i.platforms)}</span>
+        {tag}
+      </div>
+      <div className="title">{i.title}</div>
+      <div className="meta">{meta.join(" · ")}</div>
+    </Link>
+  );
+}

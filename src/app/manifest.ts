@@ -1,0 +1,18 @@
+import type { MetadataRoute } from "next";
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: "MajorForm Content Planner",
+    short_name: "Planner",
+    description: "Plan, confirm and shoot social content.",
+    start_url: "/",
+    display: "standalone",
+    background_color: "#edf2f7",
+    theme_color: "#0d1f35",
+    icons: [
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  };
+}

@@ -1,0 +1,209 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  member
+}
+
+enum Accent {
+  blue
+  plum
+  green
+  teal
+}
+
+enum Format {
+  reel
+  tiktok
+  carousel
+  static
+}
+
+enum Platform {
+  ig
+  tiktok
+  fb
+  yt_shorts
+}
+
+enum Stage {
+  idea
+  shortlist
+  confirmed
+  posted
+  archived
+}
+
+enum VoteValue {
+  keep
+  pass
+}
+
+enum SyncStatus {
+  pending
+  ok
+  no_access
+  error
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  avatarUrl String?
+  role      Role     @default(member)
+  createdAt DateTime @default(now())
+
+  ownedIdeas   Idea[]     @relation("IdeaOwner")
+  createdIdeas Idea[]     @relation("IdeaCreator")
+  votes        Vote[]
+  comments     Comment[]
+  shotsDone    Shot[]
+  activities   Activity[]
+}
+
+model Client {
+  id        String   @id @default(cuid())
+  name      String
+  accent    Accent   @default(blue)
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  ideas Idea[]
+}
+
+model Idea {
+  id            String     @id @default(cuid())
+  clientId      String
+  title         String
+  format        Format
+  platforms     Platform[]
+  stage         Stage      @default(idea)
+  ownerId       String?
+  createdById   String?
+  hook          String?
+  keyMessage    String?
+  cta           String?
+  notes         String?
+  voteClosesAt  DateTime?
+  shootDate     DateTime?
+  shootLocation String?
+  postDate      DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  client       Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  owner        User?         @relation("IdeaOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdBy    User?         @relation("IdeaCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  refs         IdeaRef[]
+  votes        Vote[]
+  comments     Comment[]
+  shots        Shot[]
+  frameioLinks FrameioLink[]
+  activities   Activity[]
+
+  @@index([clientId, stage])
+}
+
+model IdeaRef {
+  id        String   @id @default(cuid())
+  ideaId    String
+  url       String?
+  label     String?
+  imageKey  String?
+  createdAt DateTime @default(now())
+
+  idea Idea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@index([ideaId])
+}
+
+model Vote {
+  id        String    @id @default(cuid())
+  ideaId    String
+  userId    String
+  value     VoteValue
+  createdAt DateTime  @default(now())
+
+  idea Idea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([ideaId, userId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  ideaId    String
+  userId    String
+  body      String
+  createdAt DateTime @default(now())
+
+  idea Idea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([ideaId, createdAt])
+}
+
+model Shot {
+  id            String    @id @default(cuid())
+  ideaId        String
+  // Gapped positions (1000, 2000, ...) so a reorder only rewrites one row.
+  position      Float
+  title         String
+  shotType      String?
+  notes         String?
+  durationSec   Int?
+  location      String?
+  done          Boolean   @default(false)
+  doneAt        DateTime?
+  doneById      String?
+  frameioLinkId String?
+
+  idea        Idea         @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  doneBy      User?        @relation(fields: [doneById], references: [id], onDelete: SetNull)
+  frameioLink FrameioLink? @relation(fields: [frameioLinkId], references: [id], onDelete: SetNull)
+
+  @@index([ideaId, position])
+}
+
+model FrameioLink {
+  id            String     @id @default(cuid())
+  ideaId        String
+  url           String
+  frameioFileId String?
+  versionLabel  String
+  name          String?
+  durationSec   Float?
+  reviewStatus  String?
+  commentCount  Int?
+  thumbnailKey  String?
+  syncStatus    SyncStatus @default(pending)
+  lastSyncedAt  DateTime?
+  createdAt     DateTime   @default(now())
+
+  idea  Idea   @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  shots Shot[]
+
+  @@index([ideaId, createdAt])
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  ideaId    String
+  userId    String?
+  type      String
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  idea Idea  @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([ideaId, createdAt])
+}
