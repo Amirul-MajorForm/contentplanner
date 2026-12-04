@@ -25,7 +25,7 @@ npm run db:seed             # sample clients and ideas (skipped if clients exist
 npm run dev
 ```
 
-Open http://localhost:3000. With `AUTH_GOOGLE_ID` empty you get **passcode sign-in**: type your name (and `TEAM_PASSCODE` if you set one).
+Open http://localhost:3000. With `AUTH_GOOGLE_ID` empty the app runs in **open preview mode** (no sign-in).
 
 Reseed from scratch locally (deletes all clients and ideas): `SEED_FORCE=1 npm run db:seed`.
 
@@ -39,8 +39,7 @@ See `.env.example` for the full list with comments.
 |---|---|---|
 | `DATABASE_URL` | Phase 1 | Railway: `${{Postgres.DATABASE_URL}}` |
 | `AUTH_SECRET` | Phase 1 | `npx auth secret` or `openssl rand -base64 32` |
-| `TEAM_PASSCODE` | Passcode mode | Shared passcode, required in production when Google isn't set up |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Optional | Google OAuth web client. When set, Google sign-in replaces the passcode |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Optional | Google OAuth web client. When set, sign-in is required |
 | `ALLOWED_EMAILS` | Optional | Comma-separated exceptions to the `@majorform.co` rule (freelancers) |
 | `AUTH_TRUST_HOST` | Phase 1 | `true` on Railway |
 | `APP_URL` | Phase 1 | Public URL, e.g. `https://content.majorform.co` |
@@ -52,7 +51,9 @@ The first real person to sign in becomes `admin`; everyone after is `member`.
 
 ### Sign-in modes
 
-Until Google is set up, the app runs in **passcode mode**: each person types their name plus the shared `TEAM_PASSCODE`. Their account is keyed by name (`name@team.local`), so use the same name each time. Setting `AUTH_GOOGLE_ID` switches the app to Google sign-in; passcode accounts are then no longer used for new sign-ins (their ideas and votes stay).
+**Open preview mode (current):** while `AUTH_GOOGLE_ID` is empty there is no sign-in. Anyone with the URL can view and edit, and everything is attributed to one shared "MajorForm team" user. Only use this with sample data.
+
+**Google mode:** set `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` (plus `AUTH_SECRET`) and the app requires a `@majorform.co` Google account (or one listed in `ALLOWED_EMAILS`).
 
 ### Google sign-in (later)
 
@@ -67,7 +68,7 @@ Until Google is set up, the app runs in **passcode mode**: each person types the
    - build: `npm run build` (runs `prisma generate` + `next build`)
    - start: `npm start` (runs `prisma migrate deploy`, seeds only if the database is empty, then `next start`)
    - health check: `/api/health` (checks the database)
-3. On the `web` service, set variables: `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `AUTH_SECRET`, `AUTH_TRUST_HOST=true`, `APP_URL`, and `TEAM_PASSCODE`. Add `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` later to switch to Google sign-in.
+3. On the `web` service, set `DATABASE_URL=${{Postgres.DATABASE_URL}}`. That's enough for open preview mode. To require sign-in later, add `AUTH_SECRET`, `AUTH_TRUST_HOST=true`, `APP_URL`, `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`.
 4. Generate a Railway domain (Settings → Networking) and put it in `APP_URL` (with Google: also add its callback URL to the OAuth client).
 5. Phase 2: add a **Storage Bucket** (region nearest Singapore) and reference its credentials into `web`.
 6. Custom domain `content.majorform.co`: to be confirmed before setup.

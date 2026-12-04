@@ -1,8 +1,6 @@
 import NextAuth, { type NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
-import Credentials from "next-auth/providers/credentials";
 import { redirect } from "next/navigation";
-import { createHash, timingSafeEqual } from "node:crypto";
 import { db } from "./db";
 
 const TEAM_DOMAIN = "majorform.co";
@@ -21,26 +19,12 @@ export function isAllowedEmail(email: string | null | undefined) {
 /**
  * Sign-in modes:
  * - "google": Google sign-in, @majorform.co only (used when AUTH_GOOGLE_ID is set).
- * - "passcode": name + shared TEAM_PASSCODE (used until Google is set up).
- *   In production a TEAM_PASSCODE is required, otherwise nobody can sign in.
+ * - "open": no sign-in. Everyone uses the app as one shared team user.
+ *   Temporary, for previewing the app before Google sign-in is set up.
  */
-export const authMode: "google" | "passcode" = process.env.AUTH_GOOGLE_ID ? "google" : "passcode";
-export const passcodeRequired = process.env.NODE_ENV === "production" || !!process.env.TEAM_PASSCODE;
-export const passcodeMisconfigured = authMode === "passcode" && process.env.NODE_ENV === "production" && !process.env.TEAM_PASSCODE;
+export const authMode: "google" | "open" = process.env.AUTH_GOOGLE_ID ? "google" : "open";
 
-function passcodeMatches(given: string) {
-  const expected = process.env.TEAM_PASSCODE ?? "";
-  if (!expected) return !passcodeRequired;
-  const a = createHash("sha256").update(given).digest();
-  const b = createHash("sha256").update(expected).digest();
-  return timingSafeEqual(a, b);
-}
-
-/** Passcode users get a stable placeholder email derived from their name. */
-export function passcodeEmail(name: string) {
-  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "");
-  return slug ? `${slug}@team.local` : null;
-}
+const OPEN_USER = { email: "team@team.local", name: "MajorForm team" };
 
 const providers: NextAuthConfig["providers"] = [];
 if (authMode === "google") {
@@ -48,20 +32,6 @@ if (authMode === "google") {
     Google({
       // Hint Google to show majorform.co accounts first. Still enforced in signIn below.
       authorization: { params: { hd: TEAM_DOMAIN, prompt: "select_account" } },
-    }),
-  );
-} else {
-  providers.push(
-    Credentials({
-      id: "passcode",
-      name: "Team passcode",
-      credentials: { name: { label: "Name" }, passcode: { label: "Passcode", type: "password" } },
-      authorize: async (creds) => {
-        const name = String(creds?.name ?? "").trim().slice(0, 60);
-        const email = passcodeEmail(name);
-        if (!email || !passcodeMatches(String(creds?.passcode ?? ""))) return null;
-        return { email, name };
-      },
     }),
   );
 }
@@ -74,7 +44,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     async signIn({ user, profile }) {
       const email = user.email ?? profile?.email;
-      if (authMode === "passcode") return !!email?.endsWith("@team.local");
       if (!isAllowedEmail(email)) return "/login?error=domain";
       if (profile && profile.email_verified === false) return "/login?error=domain";
       return true;
@@ -106,8 +75,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
 export type SessionUser = { id: string; name: string; email: string; image?: string | null };
 
-/** Use in server components and actions. Redirects to /login when signed out. */
+let openUserId: string | null = null;
+
+/**
+ * Use in server components and actions. Redirects to /login when signed out.
+ * In open mode there is no sign-in: everyone acts as the shared team user.
+ */
 export async function requireUser(): Promise<SessionUser> {
+  if (authMode === "open") {
+    if (!openUserId) {
+      const u = await db.user.upsert({ where: { email: OPEN_USER.email }, update: {}, create: OPEN_USER });
+      openUserId = u.id;
+    }
+    return { id: openUserId, ...OPEN_USER };
+  }
   const session = await auth();
   const u = session?.user;
   if (!u?.id || !u.email) redirect("/login");

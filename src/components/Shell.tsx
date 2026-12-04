@@ -10,7 +10,7 @@ import { QuickCapture } from "./QuickCapture";
 import { signOutAction } from "@/app/auth-actions";
 
 export type ShellClient = { id: string; name: string; accent: Accent };
-export type ShellUser = { id: string; name: string; email: string };
+export type ShellUser = { id: string; name: string; email: string; open?: boolean };
 
 type ShellCtx = {
   client: ShellClient;
@@ -162,12 +162,14 @@ export function Shell({
                 <Icon name={theme === "dark" ? "sun" : "moon"} />
                 {theme === "dark" ? "Light mode" : "Dark mode"}
               </button>
+              {!user.open && (
               <form action={signOutAction}>
                 <button type="submit" className="nav-item" title={user.email}>
                   <Icon name="logout" />
                   Sign out <span style={{ marginLeft: "auto", fontSize: 12 }}>{user.name.split(" ")[0]}</span>
                 </button>
               </form>
+              )}
             </div>
           </aside>
 

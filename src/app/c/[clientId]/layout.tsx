@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { authMode, requireUser } from "@/lib/auth";
 import { listClients } from "@/lib/ideas";
 import { Shell } from "@/components/Shell";
 
@@ -17,7 +17,7 @@ export default async function ClientLayout({
   if (!client) notFound();
   const slim = (c: (typeof clients)[number]) => ({ id: c.id, name: c.name, accent: c.accent });
   return (
-    <Shell client={slim(client)} clients={clients.map(slim)} user={user}>
+    <Shell client={slim(client)} clients={clients.map(slim)} user={{ ...user, open: authMode === "open" }}>
       {children}
     </Shell>
   );
