@@ -39,6 +39,8 @@ export type DetailIdea = {
   refs: { id: string; url: string | null; label: string | null }[];
   shotCount: number;
   cutCount: number;
+  shots: { id: string; title: string; shotType: string | null; notes: string | null }[];
+  premise: { id: string; score: number | null } | null;
 };
 
 type Tab = "brief" | "shots" | "cuts";
@@ -140,6 +142,12 @@ export function IdeaDetailView({
       <div className="content content-narrow">
         {tab === "brief" && (
           <div id="panel-brief" role="tabpanel" style={{ display: "contents" }}>
+            {idea.premise && (
+              <div className="banner info">
+                From the strategy premise board{idea.premise.score != null ? ` · critic ${idea.premise.score}/50` : ""}
+                <Link href={`/c/${idea.clientId}/strategy/premises`} className="btn">View premise</Link>
+              </div>
+            )}
             <div className="card card-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <span className="label">Stage</span>
               <div className="seg" role="group" aria-label="Move to stage">
@@ -299,7 +307,22 @@ export function IdeaDetailView({
           </div>
         )}
 
-        {tab === "shots" && (
+        {tab === "shots" && idea.shots.length > 0 && (
+          <div id="panel-shots" role="tabpanel" className="card card-pad" style={{ overflowX: "auto" }}>
+            <table className="shot-table">
+              <thead>
+                <tr><th>#</th><th>Shot</th><th>Type</th><th>VO</th></tr>
+              </thead>
+              <tbody>
+                {idea.shots.map((s, i) => (
+                  <tr key={s.id}><td>{i + 1}</td><td>{s.title}</td><td>{s.shotType}</td><td>{s.notes}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="note" style={{ margin: "10px 0 0" }}>Drafted from the strategy premise. Ticking off shots on set arrives in phase 2.</p>
+          </div>
+        )}
+        {tab === "shots" && idea.shots.length === 0 && (
           <div id="panel-shots" role="tabpanel" className="card empty">
             {idea.stage === "confirmed" || idea.stage === "posted"
               ? "Shotlists are coming in the next update (phase 2)."

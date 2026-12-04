@@ -9,6 +9,7 @@ Stack: Next.js 16 (App Router) + TypeScript, Postgres + Prisma, Auth.js (Google,
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Setup, auth, shell, ideas list, quick capture, idea detail (Brief tab), stage changes | **Done** |
+| S | Strategy tab (MCIF): discovery, evidence bank, audience, positioning, pillars, premise board with critic, send to Ideas | **Done** |
 | 2 | Shotlists, votes and comments, "Needs a decision", reference image uploads | Next |
 | 3 | Frame.io (OAuth, link sync, thumbnails, cron) | |
 | 4 | Desktop table + detail panel, activity log | |
@@ -38,6 +39,7 @@ See `.env.example` for the full list with comments.
 | Variable | Needed for | Notes |
 |---|---|---|
 | `DATABASE_URL` | Phase 1 | Railway: `${{Postgres.DATABASE_URL}}` |
+| `ANTHROPIC_API_KEY` | Strategy | Turns on generation in the Strategy tab (Claude). Without it, discovery and the evidence bank still work |
 | `AUTH_SECRET` | Phase 1 | `npx auth secret` or `openssl rand -base64 32` |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Optional | Google OAuth web client. When set, sign-in is required |
 | `ALLOWED_EMAILS` | Optional | Comma-separated exceptions to the `@majorform.co` rule (freelancers) |

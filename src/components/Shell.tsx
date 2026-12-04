@@ -77,7 +77,9 @@ export function Shell({
   }, []);
 
   const base = `/c/${client.id}`;
-  const section = pathname.startsWith(`${base}/shoots`)
+  const section = pathname.startsWith(`${base}/strategy`)
+    ? "strategy"
+    : pathname.startsWith(`${base}/shoots`)
     ? "shoots"
     : pathname.startsWith(`${base}/frameio`)
       ? "frameio"
@@ -85,6 +87,7 @@ export function Shell({
   const onDetail = pathname.includes("/ideas/");
 
   const nav = [
+    { id: "strategy", label: "Strategy", icon: "compass", href: `${base}/strategy` },
     { id: "ideas", label: "Ideas", icon: "bulb", href: base },
     { id: "calendar", label: "Calendar", icon: "calendar", href: null },
     { id: "shoots", label: "Shoots", icon: "video", href: `${base}/shoots` },
@@ -177,6 +180,10 @@ export function Shell({
 
           {!onDetail && (
             <nav className="bottom-nav" aria-label="Sections">
+              <Link href={`${base}/strategy`} aria-current={section === "strategy" ? "page" : undefined}>
+                <Icon name="compass" size={22} />
+                Strategy
+              </Link>
               <Link href={base} aria-current={section === "ideas" ? "page" : undefined}>
                 <Icon name="bulb" size={22} />
                 Ideas

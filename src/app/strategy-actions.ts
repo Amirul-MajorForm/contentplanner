@@ -1,0 +1,557 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { AiError, generate } from "@/lib/ai";
+import { answeredCount, answersOf, buildContext, getStrategy } from "@/lib/strategy";
+import {
+  AudienceZ,
+  CRITERIA,
+  CONFIDENCES,
+  CraftZ,
+  CritiqueZ,
+  EVIDENCE_CLASSES,
+  FollowUpZ,
+  GATES,
+  MIN_ANSWERS,
+  PASS_SCORE,
+  PillarsZ,
+  PositioningZ,
+  PremiseItemOutZ,
+  PremisesZ,
+  QUESTIONS,
+  VALIDATIONS,
+  type Answers,
+  type Critique,
+  type Craft,
+  type Positioning,
+} from "@/lib/mcif";
+import type { ActionResult } from "./actions";
+
+const revalidate = (clientId: string) => revalidatePath(`/c/${clientId}`, "layout");
+const json = (v: unknown) => v as Prisma.InputJsonValue;
+
+async function run<T>(fn: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof AiError) return { ok: false, error: e.message };
+    console.error(e);
+    return { ok: false, error: "Something went wrong. Try again." };
+  }
+}
+
+async function load(clientId: string) {
+  const client = await db.client.findUnique({ where: { id: clientId }, select: { name: true } });
+  if (!client) throw new AiError("That client no longer exists.");
+  return { clientName: client.name, s: await getStrategy(clientId) };
+}
+
+const notesLine = (notes?: string) =>
+  notes?.trim() ? `\n\nDirection from the agency team for this pass:\n<team_notes>${notes.trim()}</team_notes>` : "";
+
+// ==========================================================================
+// Discover
+// ==========================================================================
+
+const ClsZ = z.enum(EVIDENCE_CLASSES);
+
+export async function saveAnswer(clientId: string, qid: number, text: string, cls?: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const q = QUESTIONS.find((x) => x.id === qid);
+    if (!q) return { ok: false, error: "Unknown question" };
+    const c = cls ? ClsZ.safeParse(cls) : null;
+    const body = text.trim().slice(0, 8000);
+    const s = await getStrategy(clientId);
+    const answers: Answers = { ...answersOf(s) };
+    const prev = answers[qid];
+    answers[qid] = { ...prev, text: body, cls: c?.success ? c.data : prev?.cls };
+    if (!body && !(prev?.followUps?.length)) delete answers[qid];
+
+    await db.$transaction(async (tx) => {
+      await tx.strategy.update({ where: { id: s.id }, data: { answers: json(answers) } });
+      const existing = await tx.evidence.findFirst({ where: { strategyId: s.id, questionId: qid } });
+      if (!body) {
+        if (existing) await tx.evidence.delete({ where: { id: existing.id } });
+        return;
+      }
+      const data = {
+        statement: body,
+        classification: answers[qid].cls ?? "reported",
+        source: `Discovery Q${qid}: ${q.key}`,
+      };
+      if (existing) await tx.evidence.update({ where: { id: existing.id }, data });
+      else {
+        const max = await tx.evidence.aggregate({ where: { strategyId: s.id }, _max: { code: true } });
+        await tx.evidence.create({ data: { ...data, strategyId: s.id, questionId: qid, code: (max._max.code ?? 0) + 1 } });
+      }
+    });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+export async function askFollowUp(clientId: string, qid: number): Promise<ActionResult<{ question: string | null }>> {
+  return run<{ question: string | null }>(async () => {
+    await requireUser();
+    const q = QUESTIONS.find((x) => x.id === qid);
+    if (!q) return { ok: false, error: "Unknown question" };
+    const { clientName, s } = await load(clientId);
+    const answers = answersOf(s);
+    if (!answers[qid]?.text?.trim()) return { ok: false, error: "Answer the question first" };
+    const out = await generate({
+      module:
+        "Module: Discovery interviewer. You ask adaptive follow-ups during the 15-question discovery interview. Probe for specifics: an example, what happened next, why it mattered, what someone else would have done, how the customer reacted, what evidence can be shown. Only ask when it resolves real uncertainty or turns a claim into an observable brand truth.",
+      context: buildContext(clientName, s, "discovery"),
+      task: `Look at the answer to Q${qid} (${q.key}) and any follow-ups already asked. If the answer is vague, generic or an unsupported claim, write ONE short, conversational follow-up question (under 30 words) that would get a concrete example or evidence. If it is already specific enough, set needed to false.`,
+      schema: FollowUpZ,
+      effort: "low",
+      maxTokens: 4000,
+    });
+    if (!out.needed || !out.question.trim()) return { ok: true, data: { question: null } };
+    const fresh = answersOf(await getStrategy(clientId));
+    fresh[qid] = { ...fresh[qid], followUps: [...(fresh[qid]?.followUps ?? []), { q: out.question.trim(), a: "" }] };
+    await db.strategy.update({ where: { id: s.id }, data: { answers: json(fresh) } });
+    revalidate(clientId);
+    return { ok: true, data: { question: out.question.trim() } };
+  });
+}
+
+export async function saveFollowUp(clientId: string, qid: number, idx: number, answer: string | null): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const s = await getStrategy(clientId);
+    const answers = answersOf(s);
+    const list = [...(answers[qid]?.followUps ?? [])];
+    if (!list[idx]) return { ok: false, error: "That follow-up no longer exists" };
+    if (answer === null) list.splice(idx, 1);
+    else list[idx] = { ...list[idx], a: answer.trim().slice(0, 4000) };
+    answers[qid] = { ...answers[qid], followUps: list };
+    await db.strategy.update({ where: { id: s.id }, data: { answers: json(answers) } });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+// ==========================================================================
+// Evidence bank
+// ==========================================================================
+
+const EvidenceInZ = z.object({
+  statement: z.string().trim().min(1, "Write the evidence").max(4000),
+  classification: ClsZ,
+  confidence: z.enum(CONFIDENCES),
+  source: z.string().trim().max(500).optional(),
+});
+
+export async function addEvidence(clientId: string, input: z.input<typeof EvidenceInZ>): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const p = EvidenceInZ.safeParse(input);
+    if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Check the form" };
+    const s = await getStrategy(clientId);
+    const max = await db.evidence.aggregate({ where: { strategyId: s.id }, _max: { code: true } });
+    await db.evidence.create({
+      data: { ...p.data, source: p.data.source || null, strategyId: s.id, code: (max._max.code ?? 0) + 1 },
+    });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+const EvidenceFieldZ = z.discriminatedUnion("field", [
+  z.object({ field: z.literal("classification"), value: ClsZ }),
+  z.object({ field: z.literal("confidence"), value: z.enum(CONFIDENCES) }),
+  z.object({ field: z.literal("validation"), value: z.enum(VALIDATIONS) }),
+]);
+
+export async function updateEvidence(id: string, field: string, value: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const p = EvidenceFieldZ.safeParse({ field, value });
+    if (!p.success) return { ok: false, error: "Unknown value" };
+    const e = await db.evidence.update({
+      where: { id },
+      data: { [p.data.field]: p.data.value },
+      select: { strategy: { select: { clientId: true } } },
+    });
+    revalidate(e.strategy.clientId);
+    return { ok: true };
+  });
+}
+
+export async function deleteEvidence(id: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const e = await db.evidence.findUnique({ where: { id }, include: { strategy: true } });
+    if (!e) return { ok: true };
+    if (e.questionId) return { ok: false, error: "This comes from a discovery answer. Edit the answer instead." };
+    await db.evidence.delete({ where: { id } });
+    revalidate(e.strategy.clientId);
+    return { ok: true };
+  });
+}
+
+// ==========================================================================
+// Understand / Position / Architect
+// ==========================================================================
+
+export async function generateAudience(clientId: string, notes?: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const { clientName, s } = await load(clientId);
+    if (answeredCount(answersOf(s)) < MIN_ANSWERS)
+      return { ok: false, error: `Answer at least ${MIN_ANSWERS} discovery questions first` };
+    const out = await generate({
+      module:
+        "Module: Understand (consumer and cultural intelligence). Analyse audience segments by commercial relevance, evidence strength and need, not demographics alone. Identify category entry points: concrete situations that trigger consideration of the category. Label every insight observed, reported, inferred or unvalidated. Do not invent consumer research; where the material is thin, say so in gaps.",
+      context: buildContext(clientName, s, "discovery"),
+      task: `Build the audience understanding: 2 to 4 segments (mark the primary ones), 4 to 8 category entry points, 4 to 8 consumer insights with their evidence codes, and the gaps worth validating with the client.${notesLine(notes)}`,
+      schema: AudienceZ,
+      effort: "medium",
+    });
+    await db.strategy.update({ where: { id: s.id }, data: { audience: json(out), audienceApprovedAt: null } });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+export async function generatePositioning(clientId: string, notes?: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const { clientName, s } = await load(clientId);
+    if (!s.audienceApprovedAt) return { ok: false, error: "Approve the audience first" };
+    const out = await generate({
+      module:
+        "Module: Position (strategic communications). Generate distinct positioning territories by synthesising brand truth, consumer tension and competitive opportunity. Compare meaningfulness, credibility, distinctiveness, commercial relevance, likely audience perception and risks. Use warmth and competence as complementary trust dimensions. Each alternative must state honestly what it gives up. Recommend one with reasons, and give the strongest counterargument against your recommendation.",
+      context: buildContext(clientName, s, "audience"),
+      task: `Write 2 or 3 genuinely different positioning alternatives, each fully specified, then recommend one.${notesLine(notes)}`,
+      schema: PositioningZ,
+      effort: "high",
+    });
+    if (out.alternatives.length < 2) throw new AiError("Claude returned fewer than two alternatives. Try again.");
+    out.recommended = Math.min(Math.max(0, out.recommended), out.alternatives.length - 1);
+    await db.strategy.update({
+      where: { id: s.id },
+      data: { positioning: json(out), positioningChoice: out.recommended, positioningApprovedAt: null, pillarsApprovedAt: null },
+    });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+export async function generatePillars(clientId: string, notes?: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const { clientName, s } = await load(clientId);
+    if (!s.positioningApprovedAt) return { ok: false, error: "Approve a positioning first" };
+    const out = await generate({
+      module:
+        "Module: Architect (content strategy). Keep subject matter (pillars), audience response (objective), creative psychology (mechanism), narrative structure and format separate. Use the editorial territories Human, Perspective, Practice and Shared as exploration ground, then derive client-specific pillars; do not force four. Objectives: discovery, affinity, authority, memory, intent, conversion, advocacy. No universal percentages. Franchises are repeatable content properties with a recurring premise or opening mechanic, not pillars.",
+      context: buildContext(clientName, s, "positioning"),
+      task: `Define 3 to 5 content pillars mapped to category entry points, the objective mix for this client now, 1 to 3 franchise ideas, and voice do's and don'ts drawn from the client's real personality.${notesLine(notes)}`,
+      schema: PillarsZ,
+      effort: "medium",
+    });
+    await db.strategy.update({ where: { id: s.id }, data: { pillars: json(out), pillarsApprovedAt: null } });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+const SectionZ = z.enum(["audience", "positioning", "pillars"]);
+
+export async function approveSection(clientId: string, section: string, choice?: number): Promise<ActionResult> {
+  return run(async () => {
+    const user = await requireUser();
+    const sec = SectionZ.safeParse(section);
+    if (!sec.success) return { ok: false, error: "Unknown section" };
+    const s = await getStrategy(clientId);
+    const now = new Date();
+    let data: Prisma.StrategyUpdateInput;
+    let label: string;
+    if (sec.data === "audience") {
+      if (!s.audience) return { ok: false, error: "Generate the audience first" };
+      data = { audienceApprovedAt: now };
+      label = "Audience approved";
+    } else if (sec.data === "positioning") {
+      const pos = s.positioning as Positioning | null;
+      if (!pos || !s.audienceApprovedAt) return { ok: false, error: "Nothing to approve yet" };
+      const pick = choice ?? s.positioningChoice ?? pos.recommended;
+      if (!pos.alternatives[pick]) return { ok: false, error: "Pick an alternative" };
+      data = { positioningApprovedAt: now, positioningChoice: pick };
+      label = `Positioning approved: ${pos.alternatives[pick].name}`;
+    } else {
+      if (!s.pillars || !s.positioningApprovedAt) return { ok: false, error: "Nothing to approve yet" };
+      data = { pillarsApprovedAt: now };
+      label = "Pillars approved";
+    }
+    const version = s.version + 1;
+    const updated = await db.strategy.update({ where: { id: s.id }, data: { ...data, version }, include: { evidence: true } });
+    await db.strategyVersion.create({
+      data: {
+        strategyId: s.id,
+        version,
+        label,
+        createdById: user.id,
+        snapshot: json({
+          answers: updated.answers,
+          evidence: updated.evidence.map(({ code, statement, classification, confidence, validation, source }) => ({
+            code, statement, classification, confidence, validation, source,
+          })),
+          audience: updated.audience,
+          positioning: updated.positioning,
+          positioningChoice: updated.positioningChoice,
+          pillars: updated.pillars,
+        }),
+      },
+    });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+/** Reopening a section also reopens everything that depends on it. */
+export async function reopenSection(clientId: string, section: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const sec = SectionZ.safeParse(section);
+    if (!sec.success) return { ok: false, error: "Unknown section" };
+    const data: Prisma.StrategyUpdateInput =
+      sec.data === "audience"
+        ? { audienceApprovedAt: null, positioningApprovedAt: null, pillarsApprovedAt: null }
+        : sec.data === "positioning"
+          ? { positioningApprovedAt: null, pillarsApprovedAt: null }
+          : { pillarsApprovedAt: null };
+    await db.strategy.update({ where: { clientId }, data });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+export async function choosePositioning(clientId: string, choice: number): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const s = await getStrategy(clientId);
+    if (s.positioningApprovedAt) return { ok: false, error: "Reopen positioning to change the choice" };
+    await db.strategy.update({ where: { id: s.id }, data: { positioningChoice: choice } });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+// ==========================================================================
+// Ideate / Validate / Craft
+// ==========================================================================
+
+const IDEATE_MODULE = `Module: Ideate (creative intelligence). Turn topics into premises: consumer insight + brand truth + audience payoff. A premise contains an inherently interesting situation, contradiction, question, discovery or experience ("HDB upgrading" is a topic; "How months of preparation helped a client secure their next home shortly after MOP" is a premise). Every idea must show why the audience cares, why this client should tell it, what sustains attention and what the audience gains. Reject ideas that could be swapped into any competitor's calendar.
+Mechanisms: curiosity gap, narrative transportation, self-referencing, surprise, emotional arousal, social identification, social transmission, cognitive fluency, parasocial familiarity, anticipation, participation, productive tension. Pick one primary mechanism deliberately.
+Structures: problem-solving, investigation, perspective shift, personal reflection, dilemma, situational comedy, visual demonstration, transformation, episodic journey.
+Formats: reel or tiktok for short video, carousel for multi-slide, static for a single image.
+Never fabricate events, results or quotes; build on the evidence and say which codes support each premise.`;
+
+export async function generatePremises(clientId: string, notes?: string): Promise<ActionResult<{ count: number }>> {
+  return run(async () => {
+    await requireUser();
+    const { clientName, s } = await load(clientId);
+    if (!s.pillarsApprovedAt) return { ok: false, error: "Approve the pillars first" };
+    const existing = await db.premise.findMany({ where: { strategyId: s.id }, select: { title: true, premise: true } });
+    const out = await generate({
+      module: IDEATE_MODULE,
+      context: buildContext(clientName, s, "pillars"),
+      task: `Generate 6 distinct premises spread across the approved pillars and objectives, varying mechanism, structure and format.${
+        existing.length
+          ? `\n\nThese already exist; do not repeat or lightly reword them:\n${existing.map((p) => `- ${p.title}: ${p.premise}`).join("\n")}`
+          : ""
+      }${notesLine(notes)}`,
+      schema: PremisesZ,
+      effort: "high",
+      maxTokens: 24000,
+    });
+    await db.premise.createMany({
+      data: out.premises.slice(0, 10).map((p) => ({
+        ...p,
+        strategyId: s.id,
+        clientId,
+        strategyVersion: s.version,
+      })),
+    });
+    revalidate(clientId);
+    return { ok: true, data: { count: out.premises.length } };
+  });
+}
+
+async function loadPremise(id: string) {
+  const p = await db.premise.findUnique({ where: { id } });
+  if (!p) throw new AiError("That premise no longer exists.");
+  const { clientName, s } = await load(p.clientId);
+  return { p, clientName, s };
+}
+
+function premiseText(p: { title: string; premise: string; pillar: string; objective: string; mechanism: string; structure: string; format: string; audiencePayoff: string; whyClient: string; evidenceCodes: number[]; craft?: unknown }) {
+  const craft = p.craft as Craft | null | undefined;
+  return [
+    `Title: ${p.title}`,
+    `Premise: ${p.premise}`,
+    `Pillar: ${p.pillar} · Objective: ${p.objective} · Format: ${p.format}`,
+    `Mechanism: ${p.mechanism} · Structure: ${p.structure}`,
+    `Audience payoff: ${p.audiencePayoff}`,
+    `Why this client: ${p.whyClient}`,
+    `Evidence: ${p.evidenceCodes.map((c) => `E${c}`).join(", ") || "none cited"}`,
+    craft ? `\nDraft execution:\nHook: ${craft.hook}\nBeats:\n${craft.beats.map((b) => `- ${b.beat}: ${b.text}`).join("\n")}\nScript:\n${craft.script}` : "",
+  ].join("\n");
+}
+
+export async function critiquePremise(id: string): Promise<ActionResult<{ score: number }>> {
+  return run(async () => {
+    await requireUser();
+    const { p, clientName, s } = await loadPremise(id);
+    // The critic sees the client context and the draft only: no ideator rationale beyond the premise itself.
+    const out = await generate({
+      module: `Module: Independent creative critic. You did not write this idea and you are not anchored by its author. Score each criterion 1 to 5 (1 poor, 3 adequate, 5 exceptional) with rationale and a specific improvement:\n${CRITERIA.map((c, i) => `${i + 1}. ${c}`).join("\n")}\nThen check the mandatory gates, which supersede scores: ${GATES.join(", ")}. Mark unknowns as pending rather than passed. Question unsupported assumptions, detect interchangeable ideas, consider second-order consequences and name the weakest beat. You may recommend rejection. Verdict thresholds: 40-50 ready for human review, 30-39 refine, below 30 rework; a failed gate is never ready.`,
+      context: buildContext(clientName, s, "pillars"),
+      task: `Critique this content idea:\n\n${premiseText(p)}`,
+      schema: CritiqueZ,
+      effort: "high",
+    });
+    const scores = CRITERIA.map((c, i) => {
+      const m = out.scores.find((x) => x.criterion.toLowerCase().startsWith(c.toLowerCase().slice(0, 8))) ?? out.scores[i];
+      return { criterion: c, score: Math.min(5, Math.max(1, m?.score ?? 1)), rationale: m?.rationale ?? "", improvement: m?.improvement ?? "" };
+    });
+    const total = scores.reduce((a, b) => a + b.score, 0);
+    const failed = out.gates.some((g) => g.status === "fail");
+    const critique: Critique = { ...out, scores, total };
+    await db.premise.update({
+      where: { id },
+      data: {
+        critique: json(critique),
+        score: total,
+        status: p.status === "sent" ? "sent" : total >= PASS_SCORE && !failed && out.verdict !== "reject" ? "ready" : "needs_work",
+      },
+    });
+    revalidate(p.clientId);
+    return { ok: true, data: { score: total } };
+  });
+}
+
+export async function refinePremise(id: string, notes: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const { p, clientName, s } = await loadPremise(id);
+    if (p.status === "sent") return { ok: false, error: "This premise is already in Ideas" };
+    const c = p.critique as Critique | null;
+    const out = await generate({
+      module: IDEATE_MODULE,
+      context: buildContext(clientName, s, "pillars"),
+      task: `Revise this premise. Keep what works; fix what the critic and the team flagged. It may change substantially if the core is weak.\n\n${premiseText({ ...p, craft: null })}${
+        c ? `\n\nCritic (${c.total}/50, verdict ${c.verdict}): ${c.summary}\nWeakest element: ${c.weakest}\nImprovements:\n${c.scores.filter((x) => x.score <= 3).map((x) => `- ${x.criterion}: ${x.improvement}`).join("\n")}\nGates not passed: ${c.gates.filter((g) => g.status !== "pass").map((g) => `${g.gate} (${g.status}): ${g.note}`).join("; ") || "none"}` : ""
+      }${notesLine(notes)}`,
+      schema: PremiseItemOutZ,
+      effort: "high",
+    });
+    const history = [...((p.history as unknown[]) ?? []), { at: new Date().toISOString(), title: p.title, premise: p.premise, score: p.score, critique: p.critique, notes: notes || null }];
+    await db.premise.update({
+      where: { id },
+      data: { ...out, history: json(history), critique: Prisma.DbNull, score: null, craft: Prisma.DbNull, status: "drafted" },
+    });
+    revalidate(p.clientId);
+    return { ok: true };
+  });
+}
+
+export async function craftPremise(id: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const { p, clientName, s } = await loadPremise(id);
+    const out = await generate({
+      module: `Module: Craft (storytelling and communications). Use a flexible arc for short video: entry (0-4s, why should I care), stakes (4-12s), progression (12-28s), payoff (28-40s), landing (40-45s). Aim for 85 to 100 spoken words for 45 seconds. For carousels, beats are slides and the script is slide copy; for statics, one strong visual and line. Causal storytelling: every beat reveals information, raises stakes, shows character, changes understanding or progresses to resolution. The hook must match the actual story. One central takeaway, concrete spoken language, no internal strategy in the VO, no end card. CTA only if it fits the objective. Shotlist rows: visual action, shot type (Human, Close up, B-roll, Wide, Product, Screen, other), spoken line. List anything that must be verified with the client before filming.`,
+      context: buildContext(clientName, s, "pillars"),
+      task: `Develop this premise into a production-ready draft:\n\n${premiseText({ ...p, craft: null })}`,
+      schema: CraftZ,
+      effort: "medium",
+    });
+    await db.premise.update({ where: { id }, data: { craft: json(out) } });
+    revalidate(p.clientId);
+    return { ok: true };
+  });
+}
+
+export async function setPremiseRejected(id: string, rejected: boolean): Promise<ActionResult> {
+  return run(async () => {
+    await requireUser();
+    const p = await db.premise.findUnique({ where: { id } });
+    if (!p) return { ok: false, error: "That premise no longer exists" };
+    if (p.status === "sent") return { ok: false, error: "This premise is already in Ideas" };
+    const status = rejected ? "rejected" : p.score == null ? "drafted" : p.score >= PASS_SCORE ? "ready" : "needs_work";
+    await db.premise.update({ where: { id }, data: { status } });
+    revalidate(p.clientId);
+    return { ok: true };
+  });
+}
+
+const SendZ = z.object({
+  format: z.enum(["reel", "tiktok", "carousel", "static"]),
+  platforms: z.array(z.enum(["ig", "tiktok", "fb", "yt_shorts"])).max(4),
+});
+
+export async function sendPremiseToIdeas(id: string, input: z.input<typeof SendZ>): Promise<ActionResult<{ ideaId: string }>> {
+  return run(async () => {
+    const user = await requireUser();
+    const parsed = SendZ.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "Check the format and platforms" };
+    const p = await db.premise.findUnique({ where: { id } });
+    if (!p) return { ok: false, error: "That premise no longer exists" };
+    if (p.ideaId) return { ok: true, data: { ideaId: p.ideaId } };
+    const craft = p.craft as Craft | null;
+    const notes = [
+      `Premise: ${p.premise}`,
+      `Why us: ${p.whyClient}`,
+      `Audience payoff: ${p.audiencePayoff}`,
+      `Pillar: ${p.pillar} · Objective: ${p.objective} · Mechanism: ${p.mechanism} · Structure: ${p.structure}`,
+      p.score != null ? `Critic score: ${p.score}/50` : null,
+      craft?.beats.length ? `\nBeats:\n${craft.beats.map((b) => `- ${b.beat}: ${b.text}`).join("\n")}` : null,
+      craft?.script ? `\nScript:\n${craft.script}` : null,
+      craft?.caption ? `\nCaption:\n${craft.caption}` : null,
+      craft?.evidenceToVerify.length ? `\nVerify before filming:\n${craft.evidenceToVerify.map((x) => `- ${x}`).join("\n")}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const idea = await db.$transaction(async (tx) => {
+      const idea = await tx.idea.create({
+        data: {
+          clientId: p.clientId,
+          title: p.title.slice(0, 200),
+          format: parsed.data.format,
+          platforms: parsed.data.platforms,
+          hook: craft?.hook || null,
+          keyMessage: craft?.keyMessage || null,
+          cta: craft?.cta || null,
+          notes,
+          ownerId: user.id,
+          createdById: user.id,
+          activities: { create: { userId: user.id, type: "idea.created", payload: { from: "strategy", premiseId: p.id } } },
+          shots: craft?.shotlist.length
+            ? {
+                create: craft.shotlist.map((s, i) => ({
+                  position: (i + 1) * 1000,
+                  title: s.visual.slice(0, 500),
+                  shotType: s.shotType || null,
+                  notes: s.vo || null,
+                })),
+              }
+            : undefined,
+        },
+        select: { id: true },
+      });
+      await tx.premise.update({ where: { id }, data: { ideaId: idea.id, status: "sent" } });
+      return idea;
+    });
+    revalidate(p.clientId);
+    return { ok: true, data: { ideaId: idea.id } };
+  });
+}

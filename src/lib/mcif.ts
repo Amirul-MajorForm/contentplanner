@@ -1,0 +1,194 @@
+/**
+ * MajorForm Content Intelligence Framework: shared definitions and the shapes
+ * of every model output. Used on both server (validation) and client (types).
+ */
+import { z } from "zod";
+
+export const QUESTIONS = [
+  { id: 1, key: "Origin", q: "How did you get started, and what experiences have shaped the way you do your work today?" },
+  { id: 2, key: "Motivation", q: "What part of your work gives you the most satisfaction, and what keeps you doing it?" },
+  { id: 3, key: "Values", q: "What would you never compromise on? Can you recall a time when sticking to that principle cost you something?" },
+  { id: 4, key: "Conviction", q: "What do you believe about your industry that others might disagree with, or what have you changed your mind about over time?" },
+  { id: 5, key: "Judgement", q: "When would you advise someone against buying your product or using your service?" },
+  { id: 6, key: "Differentiation", q: "What are you particularly good at that customers or competitors may not immediately notice?" },
+  { id: 7, key: "Behavioural signatures", q: "What do you do in your work that other people might find excessive, unusual or amusing?" },
+  { id: 8, key: "Proof", q: "Tell us about a memorable customer situation, difficult problem or achievement. What happened, what did you do, and what was the outcome?" },
+  { id: 9, key: "Personality", q: "How would friends or colleagues describe you, what do they tease you about, and what might surprise customers about you?" },
+  { id: 10, key: "Audience", q: "Who are your customers today, and which types of customers would you ideally like more of?" },
+  { id: 11, key: "Buying situations", q: "What usually happens in someone's life or business before they approach you, and what are they trying to achieve?" },
+  { id: 12, key: "Consumer tension", q: "What are customers most worried, confused or embarrassed about, and what stops them from taking action?" },
+  { id: 13, key: "Customer perception", q: "Why do customers choose you, what do they appreciate that you didn't expect, and what would you like them to say when recommending you?" },
+  { id: 14, key: "Editorial identity", q: "What would you like to be known for, what should people gain from following you, and which creators or communication styles feel natural to you?" },
+  { id: 15, key: "Commercial success", q: "Which products, services or customer actions matter most, and what would make this social media engagement successful for you?" },
+] as const;
+
+export const MIN_ANSWERS = 5;
+
+export const STAGES = ["Discover", "Understand", "Position", "Architect", "Ideate", "Craft", "Validate", "Learn"] as const;
+
+export const SECTIONS = [
+  { id: "discovery", label: "Discovery" },
+  { id: "evidence", label: "Evidence bank" },
+  { id: "audience", label: "Audience" },
+  { id: "positioning", label: "Positioning" },
+  { id: "pillars", label: "Pillars" },
+] as const;
+export type SectionId = (typeof SECTIONS)[number]["id"];
+
+export const EVIDENCE_CLASSES = ["observed", "reported", "inferred", "unvalidated"] as const;
+export type EvidenceClass = (typeof EVIDENCE_CLASSES)[number];
+export const EVIDENCE_LABEL: Record<EvidenceClass, string> = {
+  observed: "Observed",
+  reported: "Reported",
+  inferred: "Inferred",
+  unvalidated: "Not sure yet",
+};
+export const CONFIDENCES = ["low", "medium", "high"] as const;
+export const VALIDATIONS = ["pending", "confirmed", "disputed", "rejected"] as const;
+
+export const CRITERIA = [
+  "Strategic relevance",
+  "Premise strength beyond the hook",
+  "Consumer relevance",
+  "Narrative progression",
+  "Emotional engagement",
+  "Distinctiveness",
+  "Credibility / evidence",
+  "Clarity / natural voice",
+  "Visual storytelling",
+  "Audience payoff",
+] as const;
+
+export const GATES = [
+  "Factual accuracy",
+  "Authenticity",
+  "Substantiation",
+  "Regulatory compliance",
+  "Consent / privacy",
+  "Brand safety",
+  "Feasibility",
+  "Client approval",
+] as const;
+
+export const PASS_SCORE = 40;
+export const REFINE_SCORE = 30;
+
+export type Answer = { text: string; cls?: EvidenceClass; followUps?: { q: string; a: string }[] };
+export type Answers = Record<string, Answer>;
+
+// --------------------------------------------------------------------------
+// Model output shapes. Kept free of numeric bounds (structured outputs
+// ignore them); the server clamps where it matters.
+// --------------------------------------------------------------------------
+
+const Cls = z.enum(EVIDENCE_CLASSES);
+const Conf = z.enum(CONFIDENCES);
+const FormatZ = z.enum(["reel", "tiktok", "carousel", "static"]);
+
+export const FollowUpZ = z.object({
+  needed: z.boolean().describe("False when the answer is already specific enough"),
+  question: z.string().describe("One short follow-up question, or empty"),
+});
+
+export const AudienceZ = z.object({
+  summary: z.string(),
+  segments: z.array(
+    z.object({
+      name: z.string(),
+      priority: z.enum(["primary", "secondary"]),
+      description: z.string(),
+      needs: z.string().describe("Functional, emotional and social needs"),
+      tensions: z.string().describe("Worries, misconceptions and barriers"),
+      language: z.string().describe("How they talk about it, in their words where known"),
+      evidenceCodes: z.array(z.number().int()),
+    }),
+  ),
+  entryPoints: z.array(z.object({ situation: z.string(), segment: z.string() })),
+  insights: z.array(z.object({ statement: z.string(), classification: Cls, evidenceCodes: z.array(z.number().int()) })),
+  gaps: z.array(z.string()).describe("Missing information worth validating"),
+});
+export type Audience = z.infer<typeof AudienceZ>;
+
+export const PositioningZ = z.object({
+  alternatives: z.array(
+    z.object({
+      name: z.string(),
+      essence: z.string(),
+      statement: z.string(),
+      functionalValue: z.string(),
+      emotionalValue: z.string(),
+      editorialPromise: z.string(),
+      personalityFilter: z.string(),
+      distinctiveAssets: z.array(z.string()),
+      boundaries: z.array(z.string()),
+      gains: z.array(z.string()),
+      givesUp: z.array(z.string()),
+      risks: z.array(z.string()),
+      confidence: Conf,
+      evidenceCodes: z.array(z.number().int()),
+    }),
+  ),
+  recommended: z.number().int().describe("Zero-based index of the recommended alternative"),
+  reasoning: z.string(),
+  counterargument: z.string(),
+});
+export type Positioning = z.infer<typeof PositioningZ>;
+
+export const PillarsZ = z.object({
+  pillars: z.array(
+    z.object({
+      name: z.string(),
+      territory: z.enum(["Human", "Perspective", "Practice", "Shared"]),
+      description: z.string(),
+      primaryObjective: z.string(),
+      entryPoints: z.array(z.string()),
+      exampleTopics: z.array(z.string()),
+    }),
+  ),
+  objectiveMix: z.array(z.object({ objective: z.string(), emphasis: z.enum(["high", "medium", "low"]), why: z.string() })),
+  franchises: z.array(z.object({ name: z.string(), premise: z.string(), mechanic: z.string() })),
+  voice: z.object({ do: z.array(z.string()), dont: z.array(z.string()) }),
+});
+export type Pillars = z.infer<typeof PillarsZ>;
+
+const PremiseItemZ = z.object({
+  title: z.string().describe("Short working title"),
+  premise: z.string().describe("The inherently interesting situation, contradiction, question or discovery"),
+  pillar: z.string(),
+  objective: z.string(),
+  mechanism: z.string().describe("Primary creative psychology mechanism"),
+  structure: z.string().describe("Narrative structure"),
+  format: FormatZ,
+  audiencePayoff: z.string(),
+  whyClient: z.string().describe("Why only this client can tell it"),
+  evidenceCodes: z.array(z.number().int()),
+});
+export const PremisesZ = z.object({ premises: z.array(PremiseItemZ) });
+export const PremiseItemOutZ = PremiseItemZ;
+export type PremiseItem = z.infer<typeof PremiseItemZ>;
+
+export const CritiqueZ = z.object({
+  scores: z.array(z.object({ criterion: z.string(), score: z.number().int(), rationale: z.string(), improvement: z.string() })),
+  gates: z.array(z.object({ gate: z.string(), status: z.enum(["pass", "fail", "pending"]), note: z.string() })),
+  weakest: z.string().describe("The weakest beat or element"),
+  verdict: z.enum(["ready", "refine", "rework", "reject"]),
+  summary: z.string(),
+});
+export type Critique = z.infer<typeof CritiqueZ> & { total?: number };
+
+export const CraftZ = z.object({
+  hook: z.string().describe("Opening line or on-screen opener that matches the story"),
+  keyMessage: z.string(),
+  cta: z.string().describe("Empty when no CTA fits the objective"),
+  beats: z.array(z.object({ beat: z.string(), text: z.string() })),
+  script: z.string().describe("Spoken VO or slide copy; no strategy talk"),
+  shotlist: z.array(z.object({ visual: z.string(), shotType: z.string(), vo: z.string() })),
+  caption: z.string(),
+  evidenceToVerify: z.array(z.string()),
+});
+export type Craft = z.infer<typeof CraftZ>;
+
+export function premiseBand(score: number | null | undefined): "ready" | "refine" | "rework" | null {
+  if (score == null) return null;
+  return score >= PASS_SCORE ? "ready" : score >= REFINE_SCORE ? "refine" : "rework";
+}

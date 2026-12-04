@@ -56,6 +56,8 @@ export async function getIdea(id: string) {
     include: {
       owner: { select: { id: true, name: true } },
       refs: { orderBy: { createdAt: "asc" } },
+      shots: { orderBy: { position: "asc" }, select: { id: true, title: true, shotType: true, notes: true } },
+      premise: { select: { id: true, score: true } },
       _count: { select: { shots: true, frameioLinks: true, comments: true } },
     },
   });

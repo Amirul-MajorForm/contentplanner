@@ -40,6 +40,8 @@ export default async function IdeaPage({
     postDate: idea.postDate?.toISOString() ?? null,
     refs: idea.refs.map((r) => ({ id: r.id, url: r.url, label: r.label })),
     shotCount: idea._count.shots,
+    shots: idea.shots,
+    premise: idea.premise,
     cutCount: idea._count.frameioLinks,
   };
   const tab = sp.tab === "shots" || sp.tab === "cuts" ? sp.tab : "brief";

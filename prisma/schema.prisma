@@ -67,6 +67,7 @@ model User {
   comments     Comment[]
   shotsDone    Shot[]
   activities   Activity[]
+  versions     StrategyVersion[]
 }
 
 model Client {
@@ -76,7 +77,9 @@ model Client {
   archived  Boolean  @default(false)
   createdAt DateTime @default(now())
 
-  ideas Idea[]
+  ideas    Idea[]
+  strategy Strategy?
+  premises Premise[]
 }
 
 model Idea {
@@ -108,6 +111,7 @@ model Idea {
   shots        Shot[]
   frameioLinks FrameioLink[]
   activities   Activity[]
+  premise      Premise?
 
   @@index([clientId, stage])
 }
@@ -206,4 +210,140 @@ model Activity {
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([ideaId, createdAt])
+}
+
+// ==========================================================================
+// Strategy (MCIF Strategic Brain + Creative Brain)
+// ==========================================================================
+
+enum EvidenceClass {
+  observed
+  reported
+  inferred
+  unvalidated
+}
+
+enum Confidence {
+  low
+  medium
+  high
+}
+
+enum Validation {
+  pending
+  confirmed
+  disputed
+  rejected
+}
+
+enum PremiseStatus {
+  drafted
+  needs_work
+  ready
+  sent
+  rejected
+}
+
+/// One living strategy per client. Sections unlock in order:
+/// discovery -> audience -> positioning -> pillars -> premises.
+model Strategy {
+  id       String @id @default(cuid())
+  clientId String @unique
+  version  Int    @default(0)
+
+  /// { [questionId]: { text, followUps: [{ q, a }] } }
+  answers Json @default("{}")
+
+  audience           Json?
+  audienceApprovedAt DateTime?
+
+  /// { alternatives: [...], recommended: number }
+  positioning           Json?
+  positioningChoice     Int?
+  positioningApprovedAt DateTime?
+
+  /// { pillars: [...], objectiveMix: [...], franchises: [...] }
+  pillars           Json?
+  pillarsApprovedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  client   Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  evidence Evidence[]
+  versions StrategyVersion[]
+  premises Premise[]
+}
+
+model Evidence {
+  id             String        @id @default(cuid())
+  strategyId     String
+  code           Int
+  statement      String
+  classification EvidenceClass
+  source         String?
+  confidence     Confidence    @default(medium)
+  validation     Validation    @default(pending)
+  questionId     Int?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  strategy Strategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+
+  @@unique([strategyId, code])
+  @@index([strategyId, questionId])
+}
+
+model StrategyVersion {
+  id          String   @id @default(cuid())
+  strategyId  String
+  version     Int
+  label       String
+  snapshot    Json
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  strategy  Strategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+  createdBy User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([strategyId, version])
+}
+
+model Premise {
+  id              String        @id @default(cuid())
+  strategyId      String
+  clientId        String
+  strategyVersion Int
+  status          PremiseStatus @default(drafted)
+
+  title          String
+  premise        String
+  pillar         String
+  objective      String
+  mechanism      String
+  structure      String
+  format         Format
+  audiencePayoff String
+  whyClient      String
+  evidenceCodes  Int[]
+
+  /// Craft output: { hook, keyMessage, cta, beats: [{beat, text}], script, wordCount, shotlist: [{visual, shotType, vo}] }
+  craft Json?
+
+  /// Critic output: { scores: [...], gates: [...], weakest, verdict, total }
+  critique Json?
+  score    Int?
+
+  /// Prior versions of this premise with their critiques.
+  history Json @default("[]")
+
+  ideaId    String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  strategy Strategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+  client   Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  idea     Idea?    @relation(fields: [ideaId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, status])
 }
