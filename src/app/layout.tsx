@@ -3,10 +3,10 @@ import { cookies } from "next/headers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Content Planner", template: "%s · Content Planner" },
-  description: "MajorForm content planner",
-  applicationName: "Content Planner",
-  appleWebApp: { capable: true, title: "Planner", statusBarStyle: "default" },
+  title: { default: "ContentLab", template: "%s · ContentLab" },
+  description: "ContentLab: MajorForm content planner",
+  applicationName: "ContentLab",
+  appleWebApp: { capable: true, title: "ContentLab", statusBarStyle: "default" },
   icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
 };
 
@@ -14,7 +14,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0d1f35",
+  themeColor: "#18181b",
 };
 
 // Runs before paint: use the saved theme, or the OS preference on first visit.

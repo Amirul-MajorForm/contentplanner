@@ -1,31 +1,36 @@
 /* ==========================================================================
-   Tokens: copied from DESIGN.md section 4. Do not invent new ones.
+   Tokens: ContentLab palette (coral + charcoal). Structure follows DESIGN.md;
+   the colour values below replace its MajorView blue/navy (see docs/DESIGN.md).
    ========================================================================== */
 :root {
-  --bg: #edf2f7;
+  /* neutrals: light (zinc) */
+  --bg: #f4f4f5;
   --surface: #ffffff;
-  --surface-hover: #f8fafc;
-  --surface-alt: #f1f5f9;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #94a3b8;
+  --surface-hover: #fafafa;
+  --surface-alt: #f0f0f2;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #a1a1aa;
 
-  --accent: #2563eb;
-  --accent-light: #dbeafe;
-  --accent-grad-from: #2563eb;
-  --accent-grad-to: #7c3aed;
-  --chart: #2563eb;
+  /* accent: coral */
+  --accent: #e11d48;
+  --accent-light: #fff1f2;
+  --on-accent: #ffffff;
+  --accent-grad-from: #f43f5e;
+  --accent-grad-to: #fb923c;
+  --chart: #e11d48;
 
-  --sb-bg: #0d1f35;
-  --sb-hover: #152a42;
-  --sb-active: #1d3659;
-  --sb-border: #1a3050;
-  --sb-text: #7099be;
+  /* sidebar: charcoal (always dark) */
+  --sb-bg: #18181b;
+  --sb-hover: #232327;
+  --sb-active: #2e2e33;
+  --sb-border: #27272a;
+  --sb-text: #a1a1aa;
   --sb-text-active: #ffffff;
-  --sb-label: #3d6080;
-  --sb-accent: #3b82f6;
+  --sb-label: #71717a;
+  --sb-accent: #fb7185;
 
   --good: #15803d;    --good-bg: #dcfce7;
   --bad: #b91c1c;     --bad-bg: #fee2e2;
@@ -64,18 +69,23 @@
 }
 
 [data-theme="dark"] {
-  --bg: #080d1a;
-  --surface: #111827;
-  --surface-hover: #1a2235;
-  --surface-alt: #162032;
-  --border: #1f2d45;
-  --border-strong: #2d3f5a;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent: #3b82f6;
-  --accent-light: #1e3a5f;
-  --chart: #60a5fa;
+  --bg: #0c0c0e;
+  --surface: #18181b;
+  --surface-hover: #1f1f23;
+  --surface-alt: #222226;
+  --border: #27272a;
+  --border-strong: #3f3f46;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent: #fb7185;
+  --accent-light: #4c1d24;
+  --on-accent: #18181b;
+  --chart: #fb7185;
+  --sb-bg: #111113;
+  --sb-hover: #1c1c1f;
+  --sb-active: #27272a;
+  --sb-border: #222225;
   --good: #34d399;    --good-bg: rgba(52, 211, 153, 0.15);
   --bad: #f87171;     --bad-bg: rgba(248, 113, 113, 0.15);
   --warn: #fbbf24;    --warn-bg: rgba(251, 191, 36, 0.15);
@@ -94,23 +104,6 @@
 
   color-scheme: dark;
 }
-
-/* Accent themes (DESIGN.md 4.3). Blue is the default above. */
-[data-accent="plum"] {
-  --accent: #7c3aed; --accent-light: #ede9fe; --accent-grad-from: #7c3aed; --accent-grad-to: #c026d3; --chart: #7c3aed;
-  --sb-bg: #23123a; --sb-hover: #2e1a4b; --sb-active: #3c2461; --sb-border: #3c2461; --sb-text: #b39ad6; --sb-label: #7a5ea3; --sb-accent: #a78bfa;
-}
-[data-accent="green"] {
-  --accent: #059669; --accent-light: #d1fae5; --accent-grad-from: #059669; --accent-grad-to: #0d9488; --chart: #059669;
-  --sb-bg: #0f2618; --sb-hover: #163423; --sb-active: #1f4630; --sb-border: #1f4630; --sb-text: #86b89a; --sb-label: #4b7d5e; --sb-accent: #34d399;
-}
-[data-accent="teal"] {
-  --accent: #0d9488; --accent-light: #ccfbf1; --accent-grad-from: #0d9488; --accent-grad-to: #0891b2; --chart: #0d9488;
-  --sb-bg: #0b2729; --sb-hover: #113538; --sb-active: #17464a; --sb-border: #17464a; --sb-text: #7fb8b6; --sb-label: #477a79; --sb-accent: #2dd4bf;
-}
-[data-theme="dark"] [data-accent="plum"], [data-theme="dark"][data-accent="plum"] { --accent: #a78bfa; --accent-light: #3b2a5c; --chart: #a78bfa; }
-[data-theme="dark"] [data-accent="green"], [data-theme="dark"][data-accent="green"] { --accent: #34d399; --accent-light: #164032; --chart: #34d399; }
-[data-theme="dark"] [data-accent="teal"], [data-theme="dark"][data-accent="teal"] { --accent: #2dd4bf; --accent-light: #134e4a; --chart: #2dd4bf; }
 
 /* ==========================================================================
    Base
@@ -271,7 +264,7 @@ a { color: inherit; text-decoration: none; }
 .btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
 .btn:disabled { opacity: 0.55; cursor: default; }
 .btn-alt { background: var(--surface-alt); }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn-primary:hover { background: var(--accent); border-color: var(--accent); filter: brightness(1.06); }
 .btn-danger { color: var(--bad); }
 .btn-link { background: none; border: 0; color: var(--accent); padding: 4px 0; min-height: 0; font-weight: 600; }
@@ -400,7 +393,7 @@ button.pill { border: 0; gap: 4px; min-height: 26px; }
 .fab {
   position: fixed; right: 16px; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 35;
   display: inline-flex; align-items: center; gap: 8px;
-  background: var(--accent); color: #fff; border: 0; border-radius: var(--r-pill);
+  background: var(--accent); color: var(--on-accent); border: 0; border-radius: var(--r-pill);
   padding: 0 22px; height: 52px; font-weight: 600; font-size: 15px;
   box-shadow: var(--shadow-tooltip);
 }

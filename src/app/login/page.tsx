@@ -18,14 +18,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const error = sp.error ? (ERRORS[sp.error] ?? "Sign-in failed. Try again.") : null;
 
   return (
-    <main className="login" data-accent="blue">
+    <main className="login">
       <div className="card login-card">
         <div className="logo" style={{ padding: 0 }}>
           <div className="logo-mark" />
-          <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 15 }}>MajorForm Studio</span>
+          <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 15 }}>ContentLab</span>
         </div>
         <div>
-          <h1>Content planner</h1>
+          <h1>Sign in</h1>
           <p className="secondary" style={{ margin: "4px 0 0" }}>
             For the MajorForm team. Sign in with your work Google account.
           </p>

@@ -8,6 +8,21 @@ This app follows the design language of **MajorView**, an internal paid-media pe
 
 All values below are taken from MajorView's production code.
 
+> **ContentLab overrides (Dec 2026).** This app is called **ContentLab** and uses its own colours:
+> coral accent + charcoal sidebar, zinc neutrals, one accent for every client (no per-client
+> accent themes, so section 4.3 is not used). The live values are in `src/app/globals.css`
+> and replace the colour values in section 4.1. Everything else here (layout, type, spacing,
+> components, states, do / don't) still applies.
+>
+> | Token | Light | Dark |
+> |---|---|---|
+> | `--accent` | #e11d48 | #fb7185 |
+> | `--accent-light` | #fff1f2 | #4c1d24 |
+> | `--on-accent` (text on accent fills) | #ffffff | #18181b |
+> | Logo gradient | #f43f5e to #fb923c | same |
+> | `--sb-bg` (sidebar) | #18181b | #111113 |
+> | `--bg` / `--surface` | #f4f4f5 / #ffffff | #0c0c0e / #18181b |
+
 ---
 
 ## 1. Character

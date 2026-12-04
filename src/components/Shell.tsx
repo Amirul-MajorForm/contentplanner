@@ -96,12 +96,12 @@ export function Shell({
       value={{ client, clients, user, openDrawer: () => setDrawer(true), openCapture: () => setCapture(true) }}
     >
       <ToastProvider>
-        <div className={`shell ${onDetail ? "" : "has-bottom-nav"}`} data-accent={client.accent}>
+        <div className={`shell ${onDetail ? "" : "has-bottom-nav"}`}>
           <div className="scrim only-mobile" data-open={drawer} onClick={() => setDrawer(false)} />
           <aside className="sidebar" data-open={drawer} aria-label="Main menu">
             <div className="logo">
               <div className="logo-mark" />
-              <span className="logo-word">MajorForm Studio</span>
+              <span className="logo-word">ContentLab</span>
               <button
                 type="button"
                 className="close-btn only-mobile"
