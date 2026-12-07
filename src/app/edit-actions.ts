@@ -1,0 +1,239 @@
+"use server";
+
+import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { deletePrefix, ensureBucketCors, objectSize, storageMode, uploadTarget } from "@/lib/storage";
+import type { ActionResult } from "./actions";
+
+const revalidate = (clientId: string) => revalidatePath(`/c/${clientId}`, "layout");
+const MAX_BYTES = 4 * 1024 ** 3;
+const StatusZ = z.enum(["in_progress", "in_review", "changes_requested", "approved"]);
+
+async function logIdea(ideaId: string | null, userId: string, type: string, payload?: Record<string, string | number>) {
+  if (ideaId) await db.activity.create({ data: { ideaId, userId, type, payload } });
+}
+
+function ext(fileName: string, contentType: string) {
+  const fromName = /\.([a-z0-9]{2,5})$/i.exec(fileName)?.[1]?.toLowerCase();
+  if (fromName) return fromName;
+  return contentType.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "mp4";
+}
+
+const StartZ = z.object({
+  clientId: z.string().min(1),
+  editId: z.string().optional(),
+  title: z.string().trim().max(200).optional(),
+  ideaId: z.string().nullable().optional(),
+  fileName: z.string().trim().min(1).max(300),
+  contentType: z.string().regex(/^video\//, "Choose a video file"),
+  sizeBytes: z.number().int().positive().max(MAX_BYTES, "Videos up to 4 GB"),
+  durationSec: z.number().positive().nullable().optional(),
+  width: z.number().int().positive().nullable().optional(),
+  height: z.number().int().positive().nullable().optional(),
+  withThumb: z.boolean(),
+});
+
+export type UploadTicket = {
+  editId: string;
+  versionId: string;
+  number: number;
+  video: { direct: string | null; proxy: string };
+  thumb: { direct: string | null; proxy: string } | null;
+};
+
+/** Creates the edit (or a new version) and returns where the browser should upload. */
+export async function startUpload(input: z.input<typeof StartZ>): Promise<ActionResult<UploadTicket>> {
+  const user = await requireUser();
+  if (storageMode() === "off") return { ok: false, error: "Video storage isn't set up yet. Add the Railway bucket variables." };
+  const p = StartZ.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Check the upload" };
+  const d = p.data;
+
+  let editId = d.editId;
+  if (editId) {
+    const e = await db.edit.findUnique({ where: { id: editId }, select: { clientId: true } });
+    if (!e || e.clientId !== d.clientId) return { ok: false, error: "That edit no longer exists" };
+  } else {
+    if (d.ideaId) {
+      const idea = await db.idea.findUnique({ where: { id: d.ideaId }, select: { clientId: true } });
+      if (!idea || idea.clientId !== d.clientId) return { ok: false, error: "That idea no longer exists" };
+    }
+    const title = d.title || d.fileName.replace(/\.[^.]+$/, "");
+    const e = await db.edit.create({
+      data: { clientId: d.clientId, ideaId: d.ideaId || null, title: title.slice(0, 200), createdById: user.id },
+    });
+    editId = e.id;
+  }
+
+  const version = await db.$transaction(async (tx) => {
+    const max = await tx.editVersion.aggregate({ where: { editId }, _max: { number: true } });
+    const number = (max._max.number ?? 0) + 1;
+    const base = `edits/${editId}/v${number}-${Date.now().toString(36)}`;
+    return tx.editVersion.create({
+      data: {
+        editId: editId!,
+        number,
+        storageKey: `${base}/video.${ext(d.fileName, d.contentType)}`,
+        thumbKey: d.withThumb ? `${base}/thumb.jpg` : null,
+        fileName: d.fileName,
+        contentType: d.contentType,
+        sizeBytes: BigInt(d.sizeBytes),
+        durationSec: d.durationSec ?? null,
+        width: d.width ?? null,
+        height: d.height ?? null,
+        uploadedById: user.id,
+      },
+    });
+  });
+
+  const origin = (await headers()).get("origin");
+  const corsOk = await ensureBucketCors(origin);
+  const video = await uploadTarget(version.storageKey, d.contentType);
+  const thumb = version.thumbKey ? await uploadTarget(version.thumbKey, "image/jpeg") : null;
+  if (!corsOk) {
+    video.direct = null;
+    if (thumb) thumb.direct = null;
+  }
+  return { ok: true, data: { editId: editId!, versionId: version.id, number: version.number, video, thumb } };
+}
+
+/** Marks a version as uploaded once the file is really in storage. */
+export async function finishUpload(versionId: string): Promise<ActionResult<{ editId: string; number: number }>> {
+  const user = await requireUser();
+  const v = await db.editVersion.findUnique({ where: { id: versionId }, include: { edit: true } });
+  if (!v) return { ok: false, error: "That upload no longer exists" };
+  const size = await objectSize(v.storageKey);
+  if (size == null) return { ok: false, error: "The file didn't arrive. Try uploading again." };
+  const thumbOk = v.thumbKey ? (await objectSize(v.thumbKey)) != null : false;
+  await db.editVersion.update({
+    where: { id: v.id },
+    data: { uploaded: true, sizeBytes: BigInt(size), thumbKey: thumbOk ? v.thumbKey : null },
+  });
+  await db.edit.update({ where: { id: v.editId }, data: { status: "in_review" } });
+  await logIdea(v.edit.ideaId, user.id, "edit.uploaded", { editId: v.editId, version: v.number });
+  revalidate(v.edit.clientId);
+  return { ok: true, data: { editId: v.editId, number: v.number } };
+}
+
+/** Removes an upload that was cancelled or failed. Drops the edit too if it has nothing else. */
+export async function cancelUpload(versionId: string): Promise<ActionResult> {
+  await requireUser();
+  const v = await db.editVersion.findUnique({ where: { id: versionId } });
+  if (!v || v.uploaded) return { ok: true };
+  await db.editVersion.delete({ where: { id: v.id } });
+  await deletePrefix(v.storageKey.replace(/\/[^/]+$/, "/"));
+  const left = await db.editVersion.count({ where: { editId: v.editId } });
+  if (!left) await db.edit.delete({ where: { id: v.editId } });
+  return { ok: true };
+}
+
+export async function setEditStatus(editId: string, status: string, versionId?: string): Promise<ActionResult> {
+  const user = await requireUser();
+  const s = StatusZ.safeParse(status);
+  if (!s.success) return { ok: false, error: "Unknown status" };
+  const e = await db.edit.findUnique({ where: { id: editId } });
+  if (!e) return { ok: false, error: "That edit no longer exists" };
+  let approved: { approvedVersionId: string | null; approvedAt: Date | null; approvedById: string | null } = {
+    approvedVersionId: e.approvedVersionId,
+    approvedAt: e.approvedAt,
+    approvedById: e.approvedById,
+  };
+  if (s.data === "approved") {
+    const v = versionId
+      ? await db.editVersion.findFirst({ where: { id: versionId, editId, uploaded: true } })
+      : await db.editVersion.findFirst({ where: { editId, uploaded: true }, orderBy: { number: "desc" } });
+    if (!v) return { ok: false, error: "No version to approve" };
+    approved = { approvedVersionId: v.id, approvedAt: new Date(), approvedById: user.id };
+  }
+  await db.edit.update({ where: { id: editId }, data: { status: s.data, ...approved } });
+  await logIdea(e.ideaId, user.id, "edit.status", { editId, status: s.data });
+  revalidate(e.clientId);
+  return { ok: true };
+}
+
+const UpdateZ = z.object({
+  title: z.string().trim().min(1, "Give the edit a title").max(200).optional(),
+  ideaId: z.string().nullable().optional(),
+});
+
+export async function updateEdit(editId: string, input: z.input<typeof UpdateZ>): Promise<ActionResult> {
+  await requireUser();
+  const p = UpdateZ.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Check the details" };
+  const e = await db.edit.findUnique({ where: { id: editId } });
+  if (!e) return { ok: false, error: "That edit no longer exists" };
+  if (p.data.ideaId) {
+    const idea = await db.idea.findUnique({ where: { id: p.data.ideaId }, select: { clientId: true } });
+    if (!idea || idea.clientId !== e.clientId) return { ok: false, error: "That idea no longer exists" };
+  }
+  await db.edit.update({ where: { id: editId }, data: p.data });
+  revalidate(e.clientId);
+  return { ok: true };
+}
+
+export async function deleteEdit(editId: string): Promise<ActionResult> {
+  await requireUser();
+  const e = await db.edit.findUnique({ where: { id: editId } });
+  if (!e) return { ok: true };
+  await db.edit.delete({ where: { id: editId } });
+  await deletePrefix(`edits/${editId}/`);
+  revalidate(e.clientId);
+  return { ok: true };
+}
+
+// ==========================================================================
+// Comments
+// ==========================================================================
+
+const CommentZ = z.object({
+  body: z.string().trim().min(1, "Write a comment").max(4000),
+  timeSec: z.number().min(0).nullable(),
+  parentId: z.string().nullable(),
+});
+
+export async function addComment(versionId: string, input: z.input<typeof CommentZ>): Promise<ActionResult> {
+  const user = await requireUser();
+  const p = CommentZ.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Check the comment" };
+  const v = await db.editVersion.findUnique({ where: { id: versionId }, include: { edit: true } });
+  if (!v) return { ok: false, error: "That version no longer exists" };
+  if (p.data.parentId) {
+    const parent = await db.editComment.findUnique({ where: { id: p.data.parentId } });
+    if (!parent || parent.versionId !== versionId) return { ok: false, error: "That comment no longer exists" };
+  }
+  await db.editComment.create({
+    data: {
+      versionId,
+      userId: user.id,
+      body: p.data.body,
+      parentId: p.data.parentId,
+      // Replies take their thread's time.
+      timeSec: p.data.parentId ? null : p.data.timeSec,
+    },
+  });
+  await db.edit.update({ where: { id: v.editId }, data: { updatedAt: new Date() } });
+  revalidate(v.edit.clientId);
+  return { ok: true };
+}
+
+export async function setCommentResolved(commentId: string, resolved: boolean): Promise<ActionResult> {
+  const user = await requireUser();
+  const c = await db.editComment.findUnique({ where: { id: commentId }, include: { version: { include: { edit: true } } } });
+  if (!c) return { ok: false, error: "That comment no longer exists" };
+  await db.editComment.update({ where: { id: commentId }, data: { resolved, resolvedById: resolved ? user.id : null } });
+  revalidate(c.version.edit.clientId);
+  return { ok: true };
+}
+
+export async function deleteComment(commentId: string): Promise<ActionResult> {
+  const user = await requireUser();
+  const c = await db.editComment.findUnique({ where: { id: commentId }, include: { version: { include: { edit: true } } } });
+  if (!c) return { ok: true };
+  if (c.userId && c.userId !== user.id) return { ok: false, error: "You can only delete your own comments" };
+  await db.editComment.delete({ where: { id: commentId } });
+  revalidate(c.version.edit.clientId);
+  return { ok: true };
+}

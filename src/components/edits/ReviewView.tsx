@@ -1,0 +1,763 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { EditStatus } from "@prisma/client";
+import { addComment, deleteComment, deleteEdit, setCommentResolved, setEditStatus, updateEdit } from "@/app/edit-actions";
+import { EDIT_STATUSES, EDIT_STATUS_LABEL, EDIT_STATUS_TONE, fmtBytes, fmtTime } from "@/lib/constants";
+import { fmtAge, fmtDay } from "@/lib/dates";
+import { Icon } from "../Icon";
+import { Sheet } from "../Sheet";
+import { useRun } from "../strategy/common";
+import { UploadSheet } from "./UploadSheet";
+
+type Comment = {
+  id: string;
+  parentId: string | null;
+  body: string;
+  timeSec: number | null;
+  resolved: boolean;
+  resolvedBy: string | null;
+  createdAt: Date;
+  user: { id: string; name: string } | null;
+};
+
+export type ReviewProps = {
+  clientId: string;
+  meId: string;
+  ideas: { id: string; title: string }[];
+  edit: {
+    id: string;
+    title: string;
+    status: EditStatus;
+    idea: { id: string; title: string } | null;
+    approvedVersionId: string | null;
+    approvedAt: Date | null;
+    approvedBy: string | null;
+    versions: { id: string; number: number; fileName: string; createdAt: Date; by: string | null; comments: number }[];
+    version: {
+      id: string;
+      number: number;
+      fileName: string;
+      sizeBytes: number;
+      durationSec: number | null;
+      width: number | null;
+      height: number | null;
+      url: string;
+      thumbUrl: string | null;
+    };
+    comments: Comment[];
+  };
+};
+
+/** True when the key belongs to a field. Sliders and checkboxes keep only their arrow keys. */
+const typing = (t: EventTarget | null, key: string) => {
+  const el = t as HTMLElement | null;
+  if (el instanceof HTMLInputElement && (el.type === "range" || el.type === "checkbox")) return key.startsWith("Arrow");
+  return !!el?.closest?.("input, textarea, select, [contenteditable]");
+};
+
+export function ReviewView({ clientId, meId, ideas, edit }: ReviewProps) {
+  const router = useRouter();
+  const v = edit.version;
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [time, setTime] = useState(0);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [upload, setUpload] = useState(false);
+  const [details, setDetails] = useState(false);
+  const statusRun = useRun();
+  // Optimistic only while the change is in flight; otherwise always the server's value.
+  const [optimistic, setOptimistic] = useState<EditStatus | null>(null);
+  const status = statusRun.pending && optimistic ? optimistic : edit.status;
+  const latest = edit.versions[0];
+  const isLatest = v.number === latest.number;
+  const approvedNumber = edit.versions.find((x) => x.id === edit.approvedVersionId)?.number ?? null;
+
+  // Signed URLs change on every server render; keep the first one per version so
+  // refreshing comments doesn't reload the video and lose your place.
+  const src = useRef<{ id: string; url: string; poster: string | null } | null>(null);
+  if (src.current?.id !== v.id) src.current = { id: v.id, url: v.url, poster: v.thumbUrl };
+
+  const seek = useCallback((t: number, play = false) => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.currentTime = Math.max(0, Math.min(t, el.duration || t));
+    if (play) el.play().catch(() => {});
+  }, []);
+
+  const goVersion = (n: number) => router.push(`/c/${clientId}/edits/${edit.id}?v=${n}`, { scroll: false });
+
+  return (
+    <>
+      <header className="header">
+        <div className="header-row">
+          <Link href={edit.idea ? `/c/${clientId}/ideas/${edit.idea.id}?tab=cuts` : `/c/${clientId}/edits`} className="icon-btn alt" aria-label="Back">
+            <Icon name="back" size={20} />
+          </Link>
+          <div className="header-title">
+            <h1>{edit.title}</h1>
+            <div className="sub">
+              {edit.idea ? (
+                <Link href={`/c/${clientId}/ideas/${edit.idea.id}`} style={{ color: "var(--accent)", fontWeight: 600 }}>
+                  {edit.idea.title}
+                </Link>
+              ) : (
+                <span>Not linked to an idea</span>
+              )}
+              <span className="only-desktop">· {v.fileName} · {fmtBytes(v.sizeBytes)}</span>
+            </div>
+          </div>
+          <button type="button" className="btn only-desktop" onClick={() => setDetails(true)}>Details</button>
+          <button type="button" className="icon-btn alt only-mobile" onClick={() => setDetails(true)} aria-label="Details">
+            <Icon name="menu" size={20} />
+          </button>
+        </div>
+        <div className="review-bar">
+          <label className="sr-only" htmlFor="version">Version</label>
+          <select id="version" className="select review-select" value={v.number} onChange={(e) => goVersion(Number(e.target.value))}>
+            {edit.versions.map((x) => (
+              <option key={x.id} value={x.number}>
+                v{x.number}
+                {x.number === latest.number ? " (latest)" : ""}
+                {x.id === edit.approvedVersionId ? " · approved" : ""} · {x.comments} comment{x.comments === 1 ? "" : "s"}
+              </option>
+            ))}
+          </select>
+          <label className="sr-only" htmlFor="status">Status</label>
+          <select
+            id="status"
+            className={`select review-select status-select tone-${EDIT_STATUS_TONE[status]}`}
+            value={status}
+            disabled={statusRun.pending}
+            onChange={(e) => {
+              const next = e.target.value as EditStatus;
+              setOptimistic(next);
+              statusRun.run(() => setEditStatus(edit.id, next, v.id));
+            }}
+          >
+            {EDIT_STATUSES.map((s) => (
+              <option key={s.id} value={s.id}>{s.label}</option>
+            ))}
+          </select>
+          <button type="button" className="btn" onClick={() => setUpload(true)}>
+            <Icon name="up" size={12} /> New version
+          </button>
+          {!(edit.status === "approved" && edit.approvedVersionId === v.id) && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={statusRun.pending}
+              onClick={() => statusRun.run(() => setEditStatus(edit.id, "approved", v.id), undefined, `v${v.number} approved`)}
+            >
+              <Icon name="check" /> Approve v{v.number}
+            </button>
+          )}
+        </div>
+        {edit.status === "approved" && approvedNumber != null && (
+          <div className="banner ok" style={{ marginTop: 10 }}>
+            v{approvedNumber} approved{edit.approvedBy ? ` by ${edit.approvedBy}` : ""}
+            {edit.approvedAt ? ` · ${fmtDay(edit.approvedAt)}` : ""}
+          </div>
+        )}
+        {!isLatest && (
+          <div className="banner info" style={{ marginTop: 10 }}>
+            You&apos;re viewing v{v.number}. A newer version exists.
+            <button type="button" className="btn" onClick={() => goVersion(latest.number)}>Go to v{latest.number}</button>
+          </div>
+        )}
+      </header>
+
+      <div className="review">
+        <Player
+          videoRef={videoRef}
+          src={src.current.url}
+          poster={src.current.poster}
+          durationHint={v.durationSec}
+          comments={edit.comments.filter((c) => !c.parentId && c.timeSec != null)}
+          onTime={setTime}
+          onMarker={(c) => {
+            setActiveId(c.id);
+            seek(c.timeSec ?? 0);
+            document.getElementById(`c-${c.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          }}
+        />
+        <Comments
+          key={v.id}
+          versionId={v.id}
+          meId={meId}
+          comments={edit.comments}
+          time={time}
+          activeId={activeId}
+          onSeek={(c) => {
+            setActiveId(c.id);
+            seek(c.timeSec ?? 0);
+          }}
+          pause={() => videoRef.current?.pause()}
+          currentTime={() => videoRef.current?.currentTime ?? time}
+        />
+      </div>
+
+      {upload && (
+        <UploadSheet clientId={clientId} ideas={ideas} edit={{ id: edit.id, title: edit.title, nextVersion: latest.number + 1 }} onClose={() => setUpload(false)} />
+      )}
+      {details && <DetailsSheet clientId={clientId} edit={edit} ideas={ideas} onClose={() => setDetails(false)} />}
+    </>
+  );
+}
+
+// ==========================================================================
+// Player
+// ==========================================================================
+
+function Player({
+  videoRef,
+  src,
+  poster,
+  durationHint,
+  comments,
+  onTime,
+  onMarker,
+}: {
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  src: string;
+  poster: string | null;
+  durationHint: number | null;
+  comments: Comment[];
+  onTime: (t: number) => void;
+  onMarker: (c: Comment) => void;
+}) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(durationHint ?? 0);
+  const [buffered, setBuffered] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [rate, setRate] = useState(1);
+  const [hover, setHover] = useState<number | null>(null);
+  const [error, setError] = useState(false);
+  const dragging = useRef(false);
+
+  useEffect(() => {
+    try {
+      const vol = Number(localStorage.getItem("cl-volume"));
+      if (vol >= 0 && vol <= 1 && localStorage.getItem("cl-volume") !== null) setVolume(vol);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.volume = volume;
+    el.muted = muted;
+    el.playbackRate = rate;
+    try {
+      localStorage.setItem("cl-volume", String(volume));
+    } catch {}
+  }, [volume, muted, rate, videoRef]);
+
+  const toggle = useCallback(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.paused) el.play().catch(() => {});
+    else el.pause();
+  }, [videoRef]);
+
+  const fullscreen = useCallback(() => {
+    const el = wrap.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null;
+    const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    if (document.fullscreenElement) return void document.exitFullscreen();
+    if (el?.requestFullscreen) el.requestFullscreen().catch(() => video?.webkitEnterFullscreen?.());
+    else video?.webkitEnterFullscreen?.();
+  }, [videoRef]);
+
+  // Keyboard: space/k play, arrows ±5s (shift ±1s), ,/. frame step, m mute, f fullscreen.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target, e.key)) return;
+      const el = videoRef.current;
+      if (!el) return;
+      const step = (s: number) => (el.currentTime = Math.max(0, Math.min(el.duration || 0, el.currentTime + s)));
+      if (e.key === " " || e.key === "k") {
+        e.preventDefault();
+        toggle();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        step(e.shiftKey ? 1 : 5);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        step(e.shiftKey ? -1 : -5);
+      } else if (e.key === ".") {
+        el.pause();
+        step(1 / 30);
+      } else if (e.key === ",") {
+        el.pause();
+        step(-1 / 30);
+      } else if (e.key === "m") setMuted((m) => !m);
+      else if (e.key === "f") fullscreen();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [toggle, fullscreen, videoRef]);
+
+  const posFrom = (clientX: number) => {
+    const r = track.current!.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * (dur || 0);
+  };
+  const seekTo = (s: number) => {
+    const el = videoRef.current;
+    if (el) el.currentTime = s;
+    setT(s);
+  };
+
+  const pct = (s: number) => `${dur ? (s / dur) * 100 : 0}%`;
+
+  return (
+    <div className="player" ref={wrap}>
+      <div className="player-stage" onClick={toggle}>
+        <video
+          ref={videoRef}
+          src={src}
+          poster={poster ?? undefined}
+          preload="metadata"
+          playsInline
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onLoadedMetadata={(e) => {
+            setDur(e.currentTarget.duration || durationHint || 0);
+            setError(false);
+          }}
+          onTimeUpdate={(e) => {
+            if (dragging.current) return;
+            setT(e.currentTarget.currentTime);
+            onTime(e.currentTarget.currentTime);
+          }}
+          onSeeked={(e) => onTime(e.currentTarget.currentTime)}
+          onProgress={(e) => {
+            const b = e.currentTarget.buffered;
+            if (b.length) setBuffered(b.end(b.length - 1));
+          }}
+          onError={() => setError(true)}
+        />
+        {!playing && !error && (
+          <span className="big-play" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z" /></svg>
+          </span>
+        )}
+        {error && <div className="player-error">This video can&apos;t play in this browser. Ask for an MP4 (H.264) export.</div>}
+      </div>
+
+      <div className="player-bar">
+        <div
+          className="scrub"
+          ref={track}
+          role="slider"
+          tabIndex={0}
+          aria-label="Seek"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(dur)}
+          aria-valuenow={Math.round(t)}
+          aria-valuetext={`${fmtTime(t)} of ${fmtTime(dur)}`}
+          onPointerDown={(e) => {
+            dragging.current = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            seekTo(posFrom(e.clientX));
+          }}
+          onPointerMove={(e) => {
+            setHover(posFrom(e.clientX));
+            if (dragging.current) seekTo(posFrom(e.clientX));
+          }}
+          onPointerUp={(e) => {
+            dragging.current = false;
+            seekTo(posFrom(e.clientX));
+            onTime(posFrom(e.clientX));
+          }}
+          onPointerLeave={() => setHover(null)}
+        >
+          <div className="scrub-track">
+            <div className="scrub-buffer" style={{ width: pct(buffered) }} />
+            <div className="scrub-fill" style={{ width: pct(t) }} />
+          </div>
+          <div className="scrub-head" style={{ left: pct(t) }} />
+          {hover != null && (
+            <span className="scrub-tip" style={{ left: pct(hover) }}>
+              {fmtTime(hover)}
+            </span>
+          )}
+          {comments.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`marker ${c.resolved ? "done" : ""}`}
+              style={{ left: pct(c.timeSec ?? 0) }}
+              title={`${fmtTime(c.timeSec)} · ${c.user?.name ?? "Someone"}: ${c.body.slice(0, 80)}`}
+              aria-label={`Comment at ${fmtTime(c.timeSec)}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onMarker(c);
+              }}
+            />
+          ))}
+        </div>
+        <div className="player-controls">
+          <button type="button" className="pc-btn" onClick={toggle} aria-label={playing ? "Pause" : "Play"}>
+            {playing ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>
+            )}
+          </button>
+          <button type="button" className="pc-btn" onClick={() => seekTo(Math.max(0, t - 5))} aria-label="Back 5 seconds">
+            <span style={{ fontSize: 11, fontWeight: 700 }}>-5</span>
+          </button>
+          <button type="button" className="pc-btn" onClick={() => seekTo(Math.min(dur, t + 5))} aria-label="Forward 5 seconds">
+            <span style={{ fontSize: 11, fontWeight: 700 }}>+5</span>
+          </button>
+          <span className="pc-time">
+            {fmtTime(t)} / {fmtTime(dur)}
+          </span>
+          <div className="pc-vol">
+            <button type="button" className="pc-btn" onClick={() => setMuted((m) => !m)} aria-label={muted || volume === 0 ? "Unmute" : "Mute"}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+                {muted || volume === 0 ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d={volume > 0.5 ? "M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" : "M15.5 8.5a5 5 0 0 1 0 7"} />}
+              </svg>
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={muted ? 0 : volume}
+              aria-label="Volume"
+              onChange={(e) => {
+                setVolume(Number(e.target.value));
+                setMuted(Number(e.target.value) === 0);
+              }}
+            />
+          </div>
+          <label className="sr-only" htmlFor="rate">Playback speed</label>
+          <select id="rate" className="pc-rate" value={rate} onChange={(e) => setRate(Number(e.target.value))}>
+            {[0.5, 1, 1.5, 2].map((r) => (
+              <option key={r} value={r}>{r}×</option>
+            ))}
+          </select>
+          <button type="button" className="pc-btn" onClick={fullscreen} aria-label="Fullscreen">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================================================
+// Comments
+// ==========================================================================
+
+function Comments({
+  versionId,
+  meId,
+  comments,
+  time,
+  activeId,
+  onSeek,
+  pause,
+  currentTime,
+}: {
+  versionId: string;
+  meId: string;
+  comments: Comment[];
+  time: number;
+  activeId: string | null;
+  onSeek: (c: Comment) => void;
+  pause: () => void;
+  currentTime: () => number;
+}) {
+  const [body, setBody] = useState("");
+  const [pinTime, setPinTime] = useState(true);
+  const [at, setAt] = useState<number | null>(null);
+  const [showResolved, setShowResolved] = useState(false);
+  const post = useRun();
+
+  const { threads, replies } = useMemo(() => {
+    const replies: Record<string, Comment[]> = {};
+    for (const c of comments) if (c.parentId) (replies[c.parentId] ??= []).push(c);
+    const threads = comments
+      .filter((c) => !c.parentId)
+      .sort((a, b) => (a.timeSec ?? Infinity) - (b.timeSec ?? Infinity) || +new Date(a.createdAt) - +new Date(b.createdAt));
+    return { threads, replies };
+  }, [comments]);
+  const open = threads.filter((c) => !c.resolved).length;
+  const shown = threads.filter((c) => showResolved || !c.resolved);
+  const stamp = at ?? time;
+
+  const submit = () => {
+    if (!body.trim()) return;
+    post.run(
+      () => addComment(versionId, { body, timeSec: pinTime ? stamp : null, parentId: null }),
+      () => {
+        setBody("");
+        setAt(null);
+      },
+    );
+  };
+
+  return (
+    <aside className="comments card" aria-label="Comments">
+      <div className="comments-head">
+        <h2>
+          Comments <span className="muted">{open} open</span>
+        </h2>
+        <button type="button" className="btn-link" onClick={() => setShowResolved((s) => !s)}>
+          {showResolved ? "Hide resolved" : `Show resolved (${threads.length - open})`}
+        </button>
+      </div>
+
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <label className="sr-only" htmlFor="new-comment">New comment</label>
+        <textarea
+          id="new-comment"
+          className="textarea"
+          rows={2}
+          value={body}
+          placeholder="Leave a comment…"
+          onFocus={() => {
+            pause();
+            setAt(currentTime());
+          }}
+          onChange={(e) => setBody(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
+          }}
+        />
+        <div className="row">
+          <label className="pin">
+            <input type="checkbox" checked={pinTime} onChange={(e) => setPinTime(e.target.checked)} />
+            at <span className="tc">{fmtTime(stamp)}</span>
+          </label>
+          <button type="submit" className="btn btn-primary" style={{ marginLeft: "auto" }} disabled={post.pending || !body.trim()}>
+            {post.pending ? "Posting…" : "Comment"}
+          </button>
+        </div>
+      </form>
+
+      <div className="thread-list">
+        {shown.length === 0 && (
+          <div className="note" style={{ padding: "16px 4px" }}>
+            {threads.length ? "Everything is resolved." : "No comments on this version yet. Pause anywhere and leave one."}
+          </div>
+        )}
+        {shown.map((c) => (
+          <Thread key={c.id} c={c} replies={replies[c.id] ?? []} versionId={versionId} meId={meId} active={activeId === c.id} onSeek={() => onSeek(c)} />
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+function Thread({
+  c,
+  replies,
+  versionId,
+  meId,
+  active,
+  onSeek,
+}: {
+  c: Comment;
+  replies: Comment[];
+  versionId: string;
+  meId: string;
+  active: boolean;
+  onSeek: () => void;
+}) {
+  const [replying, setReplying] = useState(false);
+  const [reply, setReply] = useState("");
+  const act = useRun();
+  const send = () =>
+    reply.trim() &&
+    act.run(
+      () => addComment(versionId, { body: reply, timeSec: null, parentId: c.id }),
+      () => {
+        setReply("");
+        setReplying(false);
+      },
+    );
+
+  return (
+    <article id={`c-${c.id}`} className={`thread ${c.resolved ? "resolved" : ""} ${active ? "active" : ""}`}>
+      <CommentBody c={c} meId={meId} onSeek={c.timeSec != null ? onSeek : undefined} />
+      {replies.map((r) => (
+        <div key={r.id} className="reply">
+          <CommentBody c={r} meId={meId} />
+        </div>
+      ))}
+      {replying ? (
+        <form
+          className="reply"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <label className="sr-only" htmlFor={`reply-${c.id}`}>Reply</label>
+          <textarea
+            id={`reply-${c.id}`}
+            className="textarea"
+            rows={2}
+            autoFocus
+            value={reply}
+            onChange={(e) => setReply(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
+              if (e.key === "Escape") setReplying(false);
+            }}
+          />
+          <div className="row" style={{ marginTop: 6 }}>
+            <button type="submit" className="btn btn-primary" disabled={act.pending || !reply.trim()}>Reply</button>
+            <button type="button" className="btn" onClick={() => setReplying(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <div className="thread-actions">
+          <button type="button" className="btn-link" onClick={() => setReplying(true)}>Reply</button>
+          <button type="button" className="btn-link" disabled={act.pending} onClick={() => act.run(() => setCommentResolved(c.id, !c.resolved))}>
+            {c.resolved ? "Reopen" : "Resolve"}
+          </button>
+          {c.resolved && c.resolvedBy && <span className="note">Resolved by {c.resolvedBy}</span>}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function CommentBody({ c, meId, onSeek }: { c: Comment; meId: string; onSeek?: () => void }) {
+  const del = useRun();
+  const name = c.user?.name ?? "Someone";
+  return (
+    <div className="cmt">
+      <span className="avatar" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="cmt-head">
+          <strong>{name}</strong>
+          <span className="note">{fmtAge(c.createdAt)}</span>
+          {c.user?.id === meId && (
+            <button type="button" className="btn-link cmt-del" disabled={del.pending} onClick={() => del.run(() => deleteComment(c.id))} aria-label="Delete comment">
+              <Icon name="trash" size={14} />
+            </button>
+          )}
+        </div>
+        <div className="cmt-text">
+          {onSeek && (
+            <button type="button" className="tc" onClick={onSeek}>
+              {fmtTime(c.timeSec)}
+            </button>
+          )}{" "}
+          {c.body}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================================================
+// Details: rename, link to an idea, delete
+// ==========================================================================
+
+function DetailsSheet({
+  clientId,
+  edit,
+  ideas,
+  onClose,
+}: {
+  clientId: string;
+  edit: ReviewProps["edit"];
+  ideas: { id: string; title: string }[];
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState(edit.title);
+  const [ideaId, setIdeaId] = useState(edit.idea?.id ?? "");
+  const [confirm, setConfirm] = useState(false);
+  const save = useRun();
+  const del = useRun();
+  const router = useRouter();
+  return (
+    <Sheet
+      title="Edit details"
+      onClose={onClose}
+      footer={
+        <button
+          type="button"
+          className="btn btn-primary btn-block"
+          disabled={save.pending || !title.trim()}
+          onClick={() => save.run(() => updateEdit(edit.id, { title, ideaId: ideaId || null }), onClose, "Saved")}
+        >
+          Save
+        </button>
+      }
+    >
+      <div className="stack">
+        <div className="field">
+          <label className="label" htmlFor="d-title">Title</label>
+          <input id="d-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="d-idea">Idea</label>
+          <select id="d-idea" className="select" value={ideaId} onChange={(e) => setIdeaId(e.target.value)}>
+            <option value="">Not linked to an idea</option>
+            {ideas.map((i) => (
+              <option key={i.id} value={i.id}>{i.title}</option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <span className="label">Versions</span>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>
+            {edit.versions.map((x) => (
+              <li key={x.id}>
+                v{x.number} · {x.fileName} · {fmtDay(x.createdAt)}
+                {x.by ? ` · ${x.by}` : ""}
+                {x.id === edit.approvedVersionId ? " · approved" : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="card card-pad stack" style={{ gap: 8 }}>
+          <span className="label">Status</span>
+          <span className={`pill pill-${EDIT_STATUS_TONE[edit.status]}`} style={{ alignSelf: "flex-start" }}>{EDIT_STATUS_LABEL[edit.status]}</span>
+          <span className="note">Uploading a new version moves the edit back to In review.</span>
+        </div>
+        {confirm ? (
+          <div className="banner warn" style={{ flexDirection: "column", alignItems: "stretch" }}>
+            Delete this edit, all {edit.versions.length} version{edit.versions.length === 1 ? "" : "s"} and their comments? This can&apos;t be undone.
+            <div className="row">
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={del.pending}
+                onClick={() => del.run(() => deleteEdit(edit.id), () => router.push(`/c/${clientId}/edits`), "Edit deleted")}
+              >
+                Delete for good
+              </button>
+              <button type="button" className="btn" onClick={() => setConfirm(false)}>Keep it</button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="btn-link" style={{ color: "var(--bad)", alignSelf: "flex-start" }} onClick={() => setConfirm(true)}>
+            Delete edit
+          </button>
+        )}
+      </div>
+    </Sheet>
+  );
+}

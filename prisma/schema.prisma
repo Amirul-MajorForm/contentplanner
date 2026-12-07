@@ -68,6 +68,11 @@ model User {
   shotsDone    Shot[]
   activities   Activity[]
   versions     StrategyVersion[]
+  editsCreated   Edit[]         @relation("EditCreator")
+  editsApproved  Edit[]         @relation("EditApprover")
+  editUploads    EditVersion[]
+  editComments   EditComment[]  @relation("EditCommentAuthor")
+  editResolved   EditComment[]  @relation("EditCommentResolver")
 }
 
 model Client {
@@ -80,6 +85,7 @@ model Client {
   ideas    Idea[]
   strategy Strategy?
   premises Premise[]
+  edits    Edit[]
 }
 
 model Idea {
@@ -112,6 +118,7 @@ model Idea {
   frameioLinks FrameioLink[]
   activities   Activity[]
   premise      Premise?
+  edits        Edit[]
 
   @@index([clientId, stage])
 }
@@ -346,4 +353,85 @@ model Premise {
   idea     Idea?    @relation(fields: [ideaId], references: [id], onDelete: SetNull)
 
   @@index([clientId, status])
+}
+
+// ==========================================================================
+// Edits & Approvals: uploaded videos, versions and timecoded comments
+// ==========================================================================
+
+enum EditStatus {
+  in_progress
+  in_review
+  changes_requested
+  approved
+}
+
+/// A video under review. Optionally tied to an idea.
+model Edit {
+  id                String     @id @default(cuid())
+  clientId          String
+  ideaId            String?
+  title             String
+  status            EditStatus @default(in_review)
+  approvedVersionId String?
+  approvedAt        DateTime?
+  approvedById      String?
+  createdById       String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  client     Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  idea       Idea?         @relation(fields: [ideaId], references: [id], onDelete: SetNull)
+  createdBy  User?         @relation("EditCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy User?         @relation("EditApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  versions   EditVersion[]
+
+  @@index([clientId, status])
+  @@index([ideaId])
+}
+
+model EditVersion {
+  id           String   @id @default(cuid())
+  editId       String
+  number       Int
+  storageKey   String
+  thumbKey     String?
+  fileName     String
+  contentType  String
+  sizeBytes    BigInt
+  durationSec  Float?
+  width        Int?
+  height       Int?
+  /// False until the browser confirms the upload finished.
+  uploaded     Boolean  @default(false)
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  edit       Edit          @relation(fields: [editId], references: [id], onDelete: Cascade)
+  uploadedBy User?         @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  comments   EditComment[]
+
+  @@unique([editId, number])
+}
+
+model EditComment {
+  id           String    @id @default(cuid())
+  versionId    String
+  parentId     String?
+  userId       String?
+  body         String
+  /// Seconds into the video; null for a general comment or a reply.
+  timeSec      Float?
+  resolved     Boolean   @default(false)
+  resolvedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  version    EditVersion   @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  parent     EditComment?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies    EditComment[] @relation("Replies")
+  user       User?         @relation("EditCommentAuthor", fields: [userId], references: [id], onDelete: SetNull)
+  resolvedBy User?         @relation("EditCommentResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([versionId, timeSec])
 }

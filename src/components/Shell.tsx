@@ -81,17 +81,17 @@ export function Shell({
     ? "strategy"
     : pathname.startsWith(`${base}/shoots`)
     ? "shoots"
-    : pathname.startsWith(`${base}/frameio`)
-      ? "frameio"
+    : pathname.startsWith(`${base}/edits`)
+      ? "edits"
       : "ideas";
-  const onDetail = pathname.includes("/ideas/");
+  const onDetail = pathname.includes("/ideas/") || /\/edits\/[^/]+/.test(pathname);
 
   const nav = [
     { id: "strategy", label: "Strategy", icon: "compass", href: `${base}/strategy` },
     { id: "ideas", label: "Ideas", icon: "bulb", href: base },
     { id: "calendar", label: "Calendar", icon: "calendar", href: null },
     { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
-    { id: "frameio", label: "Edits & Approvals", icon: "video", href: `${base}/frameio` },
+    { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
   ];
 
   return (
@@ -192,7 +192,7 @@ export function Shell({
                 <Icon name="camera" size={22} />
                 Shoots
               </Link>
-              <Link href={`${base}/frameio`} aria-current={section === "frameio" ? "page" : undefined}>
+              <Link href={`${base}/edits`} aria-current={section === "edits" ? "page" : undefined}>
                 <Icon name="video" size={22} />
                 Edits
               </Link>

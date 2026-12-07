@@ -1,6 +1,6 @@
 # ContentLab
 
-Internal tool for planning social content: capture ideas, shortlist and confirm them, build shotlists, and link Frame.io cuts. Replaces the content Google Sheet.
+Internal tool for planning social content: capture ideas, shortlist and confirm them, build shotlists, and review edits with time-stamped comments and approvals. Replaces the content Google Sheet.
 
 Stack: Next.js 16 (App Router) + TypeScript, Postgres + Prisma, Auth.js (Google, `@majorform.co` only), plain CSS variables from `docs/DESIGN.md` (brief and mockups in `docs/`). Deployed as one Railway service.
 
@@ -11,7 +11,7 @@ Stack: Next.js 16 (App Router) + TypeScript, Postgres + Prisma, Auth.js (Google,
 | 1 | Setup, auth, shell, ideas list, quick capture, idea detail (Brief tab), stage changes | **Done** |
 | S | Strategy tab (MCIF): discovery, evidence bank, audience, positioning, pillars, premise board with critic, send to Ideas | **Done** |
 | 2 | Shotlists, votes and comments, "Needs a decision", reference image uploads | Next |
-| 3 | Frame.io (OAuth, link sync, thumbnails, cron) | |
+| E | Edits & Approvals: direct video uploads, versions, time-stamped comments and replies, status, approvals (replaces Frame.io) | **Done** |
 | 4 | Desktop table + detail panel, activity log | |
 
 ## Local setup
@@ -45,9 +45,9 @@ See `.env.example` for the full list with comments.
 | `ALLOWED_EMAILS` | Optional | Comma-separated exceptions to the `@majorform.co` rule (freelancers) |
 | `AUTH_TRUST_HOST` | Phase 1 | `true` on Railway |
 | `APP_URL` | Phase 1 | Public URL, e.g. `https://content.majorform.co` |
-| `BUCKET`, `ENDPOINT`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` | Phase 2 | Railway Storage Bucket credentials (variable references) |
-| `FRAMEIO_CLIENT_ID`, `FRAMEIO_CLIENT_SECRET`, `FRAMEIO_ACCOUNT_ID` | Phase 3 | Adobe Developer Console project with the Frame.io API |
-| `CRON_SECRET` | Phase 3 | Header secret for `/api/cron/frameio-sync` |
+| `BUCKET`, `ENDPOINT`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `REGION` | Edits | Railway Storage Bucket credentials (variable references). Turns on video uploads |
+| `S3_FORCE_PATH_STYLE` | Optional | `true` only if the bucket host needs path-style URLs |
+| `LOCAL_STORAGE_DIR` | Dev only | Store uploads on disk instead of a bucket, e.g. `./.uploads` |
 
 The first real person to sign in becomes `admin`; everyone after is `member`.
 
@@ -72,17 +72,20 @@ The first real person to sign in becomes `admin`; everyone after is `member`.
    - health check: `/api/health` (checks the database)
 3. On the `web` service, set `DATABASE_URL=${{Postgres.DATABASE_URL}}`. That's enough for open preview mode. To require sign-in later, add `AUTH_SECRET`, `AUTH_TRUST_HOST=true`, `APP_URL`, `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`.
 4. Generate a Railway domain (Settings → Networking) and put it in `APP_URL` (with Google: also add its callback URL to the OAuth client).
-5. Phase 2: add a **Storage Bucket** (region nearest Singapore) and reference its credentials into `web`.
+5. Edits & Approvals: add a **Storage Bucket** (region nearest Singapore) and on `web` add variable references for `BUCKET`, `ENDPOINT`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` and `REGION`. Set `APP_URL` so the app can allow browser uploads to the bucket (CORS is set automatically on first upload). If direct upload is blocked, the browser falls back to uploading through the app. Ask editors for MP4 (H.264) so every phone can play it.
 6. Custom domain `content.majorform.co`: to be confirmed before setup.
 
 ## Project layout
 
 ```
-prisma/schema.prisma       data model (includes Shot, Vote, Comment, FrameioLink, Activity for later phases)
+prisma/schema.prisma       data model (includes Shot, Vote, Comment, Activity; Edit, EditVersion, EditComment for reviews)
 prisma/seed.ts             starting client list, runs only when there are no clients
 src/app/globals.css        DESIGN.md tokens, accent themes, components
 src/app/actions.ts         server actions (create idea, stage, inline edits, reference links)
-src/app/c/[clientId]/      client-scoped pages: ideas list, idea detail, shoots, frame.io
+src/app/c/[clientId]/      client-scoped pages: ideas list, idea detail, shoots, strategy, edits
+src/app/api/files/         local-storage playback and upload fallback
+src/components/edits/      upload sheet, edits grid, review player and comments
+src/lib/storage.ts         S3 bucket or local disk, signed URLs
 src/components/            shell, quick capture sheet, ideas list, idea detail
 src/lib/                   auth, db, date helpers (Asia/Singapore), constants
 ```
@@ -91,3 +94,4 @@ src/lib/                   auth, db, date helpers (Asia/Singapore), constants
 
 - `n`: new idea
 - `/`: search
+- Review player: `Space`/`k` play or pause, `←`/`→` 5s (`Shift` for 1s), `,`/`.` frame step, `m` mute, `f` fullscreen, `Ctrl`/`Cmd`+`Enter` post comment

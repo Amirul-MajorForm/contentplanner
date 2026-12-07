@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getIdea, listTeam } from "@/lib/ideas";
+import { listEdits } from "@/lib/edits";
+import { storageMode } from "@/lib/storage";
 import { IdeaDetailView, type DetailIdea } from "@/components/IdeaDetailView";
 
 export async function generateMetadata({ params }: { params: Promise<{ ideaId: string }> }) {
@@ -19,7 +21,7 @@ export default async function IdeaPage({
   await requireUser();
   const { clientId, ideaId } = await params;
   const sp = await searchParams;
-  const [idea, team] = await Promise.all([getIdea(ideaId), listTeam()]);
+  const [idea, team, edits] = await Promise.all([getIdea(ideaId), listTeam(), listEdits(clientId, ideaId)]);
   if (!idea || idea.clientId !== clientId) notFound();
 
   const detail: DetailIdea = {
@@ -42,7 +44,9 @@ export default async function IdeaPage({
     shotCount: idea._count.shots,
     shots: idea.shots,
     premise: idea.premise,
-    cutCount: idea._count.frameioLinks,
+    cutCount: edits.length,
+    edits,
+    storageOn: storageMode() !== "off",
   };
   const tab = sp.tab === "shots" || sp.tab === "cuts" ? sp.tab : "brief";
   return <IdeaDetailView idea={detail} team={team} initialTab={tab} />;

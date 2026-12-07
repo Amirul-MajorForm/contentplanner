@@ -1,4 +1,4 @@
-import type { Accent, Format, Platform, Stage } from "@prisma/client";
+import type { Accent, EditStatus, Format, Platform, Stage } from "@prisma/client";
 
 export const STAGES: { id: Exclude<Stage, "archived">; label: string }[] = [
   { id: "idea", label: "Ideas" },
@@ -49,3 +49,25 @@ export function platformsText(p: Platform[]) {
 export const ACCENTS: Accent[] = ["blue", "plum", "green", "teal"];
 
 export const DASH = "—";
+
+export const EDIT_STATUSES: { id: EditStatus; label: string; tone: "setup" | "scheduled" | "paused" | "live" }[] = [
+  { id: "in_progress", label: "In progress", tone: "setup" },
+  { id: "in_review", label: "In review", tone: "scheduled" },
+  { id: "changes_requested", label: "Changes requested", tone: "paused" },
+  { id: "approved", label: "Approved", tone: "live" },
+];
+
+export const EDIT_STATUS_LABEL = Object.fromEntries(EDIT_STATUSES.map((s) => [s.id, s.label])) as Record<EditStatus, string>;
+export const EDIT_STATUS_TONE = Object.fromEntries(EDIT_STATUSES.map((s) => [s.id, s.tone])) as Record<EditStatus, string>;
+
+/** 75 -> "1:15", 3725 -> "1:02:05" */
+export function fmtTime(sec: number | null | undefined) {
+  if (sec == null || !Number.isFinite(sec)) return "0:00";
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
+}
+
+export function fmtBytes(n: number) {
+  return n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1024 ** 2))} MB`;
+}

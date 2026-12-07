@@ -7,6 +7,8 @@ import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 import { useShell } from "./Shell";
 import { useToast } from "./Toast";
+import { EditCards, type EditCardData } from "./edits/EditsView";
+import { UploadSheet } from "./edits/UploadSheet";
 import {
   DASH,
   FORMATS,
@@ -39,6 +41,8 @@ export type DetailIdea = {
   refs: { id: string; url: string | null; label: string | null }[];
   shotCount: number;
   cutCount: number;
+  edits: EditCardData[];
+  storageOn: boolean;
   shots: { id: string; title: string; shotType: string | null; notes: string | null }[];
   premise: { id: string; score: number | null } | null;
 };
@@ -60,6 +64,7 @@ export function IdeaDetailView({
   const [idea, patch] = useOptimistic(serverIdea, (s: DetailIdea, p: Partial<DetailIdea>) => ({ ...s, ...p }));
   const [tab, setTab] = useState<Tab>(initialTab);
   const [stageSheet, setStageSheet] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -332,10 +337,20 @@ export function IdeaDetailView({
 
         {tab === "cuts" && (
           <div id="panel-cuts" role="tabpanel" style={{ display: "contents" }}>
-            <div className="card empty">Edit uploads and timecoded comments are coming next.</div>
-            <p className="note" style={{ margin: 0 }}>
-              Each version of the edit, with comments, will live here.
-            </p>
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <span className="note">Videos for this idea. Each keeps its versions and timecoded comments.</span>
+              <button type="button" className="btn btn-primary" disabled={!idea.storageOn} onClick={() => setUploadOpen(true)}>
+                <Icon name="plus" /> Upload edit
+              </button>
+            </div>
+            {idea.edits.length ? (
+              <EditCards clientId={idea.clientId} edits={idea.edits} showIdea={false} />
+            ) : (
+              <div className="card empty">No edits yet. Upload a cut to start the review.</div>
+            )}
+            {uploadOpen && (
+              <UploadSheet clientId={idea.clientId} ideas={[{ id: idea.id, title: idea.title }]} defaultIdeaId={idea.id} onClose={() => setUploadOpen(false)} />
+            )}
           </div>
         )}
       </div>
