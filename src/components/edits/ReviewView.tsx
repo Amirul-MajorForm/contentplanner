@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { EditStatus } from "@prisma/client";
 import { addComment, deleteComment, deleteEdit, setCommentResolved, setEditStatus, updateEdit } from "@/app/edit-actions";
@@ -10,6 +10,9 @@ import { fmtAge, fmtDay } from "@/lib/dates";
 import { Icon } from "../Icon";
 import { Sheet } from "../Sheet";
 import { useRun } from "../strategy/common";
+import { useToast } from "../Toast";
+import type { Shape } from "@/lib/shapes";
+import { frameAt, saveThumbnail } from "./upload";
 import { UploadSheet } from "./UploadSheet";
 
 type Comment = {
@@ -17,6 +20,7 @@ type Comment = {
   parentId: string | null;
   body: string;
   timeSec: number | null;
+  annotation: Shape[] | null;
   resolved: boolean;
   resolvedBy: string | null;
   createdAt: Date;
@@ -46,6 +50,9 @@ export type ReviewProps = {
       height: number | null;
       url: string;
       thumbUrl: string | null;
+      thumbTimeSec: number | null;
+      /** Same-origin copy of the video, for grabbing frames. */
+      frameUrl: string;
     };
     comments: Comment[];
   };
@@ -66,6 +73,11 @@ export function ReviewView({ clientId, meId, ideas, edit }: ReviewProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [upload, setUpload] = useState(false);
   const [details, setDetails] = useState(false);
+  const [tool, setTool] = useState<Shape["t"] | null>(null);
+  const [draft, setDraft] = useState<Shape[]>([]);
+  const [paused, setPaused] = useState(true);
+  const [thumbBusy, setThumbBusy] = useState(false);
+  const toast = useToast();
   const statusRun = useRun();
   // Optimistic only while the change is in flight; otherwise always the server's value.
   const [optimistic, setOptimistic] = useState<EditStatus | null>(null);
@@ -86,11 +98,38 @@ export function ReviewView({ clientId, meId, ideas, edit }: ReviewProps) {
     if (play) el.play().catch(() => {});
   }, []);
 
+  // Show a comment's drawing while paused on its moment.
+  const active = edit.comments.find((c) => c.id === activeId);
+  const shown =
+    tool || draft.length
+      ? draft
+      : paused && active?.annotation?.length && active.timeSec != null && Math.abs(time - active.timeSec) < 0.35
+        ? active.annotation
+        : null;
+
+  const setThumb = async () => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.pause();
+    const at = el.currentTime;
+    setThumbBusy(true);
+    try {
+      const blob = await frameAt(v.frameUrl, at);
+      if (!blob) return toast("Couldn't read that frame", "error");
+      const r = await saveThumbnail(v.id, blob, at);
+      if (!r.ok) return toast(r.error, "error");
+      toast(`Thumbnail set to the frame at ${fmtTime(at)}`);
+      router.refresh();
+    } finally {
+      setThumbBusy(false);
+    }
+  };
+
   const goVersion = (n: number) => router.push(`/c/${clientId}/edits/${edit.id}?v=${n}`, { scroll: false });
 
   return (
     <>
-      <header className="header">
+      <header className="header review-header">
         <div className="header-row">
           <Link href={edit.idea ? `/c/${clientId}/ideas/${edit.idea.id}?tab=cuts` : `/c/${clientId}/edits`} className="icon-btn alt" aria-label="Back">
             <Icon name="back" size={20} />
@@ -143,6 +182,9 @@ export function ReviewView({ clientId, meId, ideas, edit }: ReviewProps) {
           <button type="button" className="btn" onClick={() => setUpload(true)}>
             <Icon name="up" size={12} /> New version
           </button>
+          <button type="button" className="btn" disabled={thumbBusy} onClick={setThumb} title="Use the paused frame as this video's thumbnail">
+            <Icon name="image" size={14} /> {thumbBusy ? "Saving…" : "Set as thumbnail"}
+          </button>
           {!(edit.status === "approved" && edit.approvedVersionId === v.id) && (
             <button
               type="button"
@@ -176,8 +218,13 @@ export function ReviewView({ clientId, meId, ideas, edit }: ReviewProps) {
           durationHint={v.durationSec}
           comments={edit.comments.filter((c) => !c.parentId && c.timeSec != null)}
           onTime={setTime}
+          onPlayState={setPaused}
+          tool={tool}
+          shapes={shown}
+          onShape={(sh) => setDraft((d) => [...d, sh])}
           onMarker={(c) => {
             setActiveId(c.id);
+            if (c.annotation?.length) videoRef.current?.pause();
             seek(c.timeSec ?? 0);
             document.getElementById(`c-${c.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
           }}
@@ -191,8 +238,19 @@ export function ReviewView({ clientId, meId, ideas, edit }: ReviewProps) {
           activeId={activeId}
           onSeek={(c) => {
             setActiveId(c.id);
+            if (c.annotation?.length) videoRef.current?.pause();
             seek(c.timeSec ?? 0);
+            // Below desktop the player scrolls away; bring it back so the moment (and drawing) is visible.
+            if (window.innerWidth < 1024) document.querySelector(".player")?.scrollIntoView({ block: "start", behavior: "smooth" });
           }}
+          tool={tool}
+          setTool={(t) => {
+            setTool(t);
+            if (t) setActiveId(null);
+          }}
+          draft={draft}
+          clearDraft={() => setDraft([])}
+          undoDraft={() => setDraft((d) => d.slice(0, -1))}
           pause={() => videoRef.current?.pause()}
           currentTime={() => videoRef.current?.currentTime ?? time}
         />
@@ -217,7 +275,11 @@ function Player({
   durationHint,
   comments,
   onTime,
+  onPlayState,
   onMarker,
+  tool,
+  shapes,
+  onShape,
 }: {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   src: string;
@@ -225,7 +287,11 @@ function Player({
   durationHint: number | null;
   comments: Comment[];
   onTime: (t: number) => void;
+  onPlayState: (paused: boolean) => void;
   onMarker: (c: Comment) => void;
+  tool: Shape["t"] | null;
+  shapes: Shape[] | null;
+  onShape: (s: Shape) => void;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -315,15 +381,21 @@ function Player({
 
   return (
     <div className="player" ref={wrap}>
-      <div className="player-stage" onClick={toggle}>
+      <div className="player-stage" onClick={tool ? undefined : toggle}>
         <video
           ref={videoRef}
           src={src}
           poster={poster ?? undefined}
           preload="metadata"
           playsInline
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
+          onPlay={() => {
+            setPlaying(true);
+            onPlayState(false);
+          }}
+          onPause={() => {
+            setPlaying(false);
+            onPlayState(true);
+          }}
           onLoadedMetadata={(e) => {
             setDur(e.currentTarget.duration || durationHint || 0);
             setError(false);
@@ -340,7 +412,8 @@ function Player({
           }}
           onError={() => setError(true)}
         />
-        {!playing && !error && (
+        <Annotations videoRef={videoRef} tool={tool} shapes={shapes} onShape={onShape} />
+        {!playing && !error && !tool && !shapes?.length && (
           <span className="big-play" aria-hidden="true">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z" /></svg>
           </span>
@@ -468,6 +541,11 @@ function Comments({
   onSeek,
   pause,
   currentTime,
+  tool,
+  setTool,
+  draft,
+  clearDraft,
+  undoDraft,
 }: {
   versionId: string;
   meId: string;
@@ -477,6 +555,11 @@ function Comments({
   onSeek: (c: Comment) => void;
   pause: () => void;
   currentTime: () => number;
+  tool: Shape["t"] | null;
+  setTool: (t: Shape["t"] | null) => void;
+  draft: Shape[];
+  clearDraft: () => void;
+  undoDraft: () => void;
 }) {
   const [body, setBody] = useState("");
   const [pinTime, setPinTime] = useState(true);
@@ -495,14 +578,31 @@ function Comments({
   const open = threads.filter((c) => !c.resolved).length;
   const shown = threads.filter((c) => showResolved || !c.resolved);
   const stamp = at ?? time;
+  const drawing = draft.length > 0;
+
+  const pickTool = (t: Shape["t"]) => {
+    if (tool === t) return setTool(null);
+    pause();
+    if (at == null || !drawing) setAt(currentTime());
+    setPinTime(true);
+    setTool(t);
+  };
 
   const submit = () => {
     if (!body.trim()) return;
     post.run(
-      () => addComment(versionId, { body, timeSec: pinTime ? stamp : null, parentId: null }),
+      () =>
+        addComment(versionId, {
+          body,
+          timeSec: pinTime || drawing ? stamp : null,
+          parentId: null,
+          annotation: drawing ? draft : null,
+        }),
       () => {
         setBody("");
         setAt(null);
+        setTool(null);
+        clearDraft();
       },
     );
   };
@@ -534,17 +634,42 @@ function Comments({
           placeholder="Leave a comment…"
           onFocus={() => {
             pause();
-            setAt(currentTime());
+            if (!drawing) setAt(currentTime());
           }}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
           }}
         />
+        <div className="draw-tools" role="group" aria-label="Draw on the frame">
+          <button type="button" className="chip" aria-pressed={tool === "arrow"} onClick={() => pickTool("arrow")}>
+            <ArrowGlyph /> Arrow
+          </button>
+          <button type="button" className="chip" aria-pressed={tool === "box"} onClick={() => pickTool("box")}>
+            <BoxGlyph /> Box
+          </button>
+          {drawing && (
+            <>
+              <button type="button" className="btn-link" onClick={undoDraft}>Undo</button>
+              <button
+                type="button"
+                className="btn-link"
+                onClick={() => {
+                  clearDraft();
+                  setTool(null);
+                }}
+              >
+                Clear
+              </button>
+            </>
+          )}
+          {tool && <span className="note draw-hint">Drag on the video to draw</span>}
+        </div>
         <div className="row">
           <label className="pin">
-            <input type="checkbox" checked={pinTime} onChange={(e) => setPinTime(e.target.checked)} />
+            <input type="checkbox" checked={pinTime || drawing} disabled={drawing} onChange={(e) => setPinTime(e.target.checked)} />
             at <span className="tc">{fmtTime(stamp)}</span>
+            {drawing && <span className="note">· {draft.length} drawing{draft.length === 1 ? "" : "s"}</span>}
           </label>
           <button type="submit" className="btn btn-primary" style={{ marginLeft: "auto" }} disabled={post.pending || !body.trim()}>
             {post.pending ? "Posting…" : "Comment"}
@@ -662,7 +787,12 @@ function CommentBody({ c, meId, onSeek }: { c: Comment; meId: string; onSeek?: (
             <button type="button" className="tc" onClick={onSeek}>
               {fmtTime(c.timeSec)}
             </button>
-          )}{" "}
+          )}
+          {c.annotation?.length ? (
+            <button type="button" className="annot-tag" onClick={onSeek} title="Show the drawing on the video">
+              <ArrowGlyph /> Drawing
+            </button>
+          ) : null}{" "}
           {c.body}
         </div>
       </div>
@@ -732,6 +862,13 @@ function DetailsSheet({
             ))}
           </ul>
         </div>
+        <div className="field">
+          <span className="label">Thumbnail</span>
+          <span className="note">
+            {edit.version.thumbTimeSec != null ? `v${edit.version.number}: frame at ${fmtTime(edit.version.thumbTimeSec)}. ` : ""}
+            Pause on any frame and press “Set as thumbnail” to change it.
+          </span>
+        </div>
         <div className="card card-pad stack" style={{ gap: 8 }}>
           <span className="label">Status</span>
           <span className={`pill pill-${EDIT_STATUS_TONE[edit.status]}`} style={{ alignSelf: "flex-start" }}>{EDIT_STATUS_LABEL[edit.status]}</span>
@@ -759,5 +896,144 @@ function DetailsSheet({
         )}
       </div>
     </Sheet>
+  );
+}
+
+// ==========================================================================
+// Drawing layer: arrows and boxes over the video frame
+// ==========================================================================
+
+const INK = "#ff2e63";
+
+function ArrowGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 19L19 5M10 5h9v9" />
+    </svg>
+  );
+}
+function BoxGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+      <rect x="4" y="6" width="16" height="12" rx="2" />
+    </svg>
+  );
+}
+
+function ShapeSvg({ s, w, h }: { s: Shape; w: number; h: number }) {
+  const x1 = s.x1 * w, y1 = s.y1 * h, x2 = s.x2 * w, y2 = s.y2 * h;
+  const sw = Math.max(3, Math.min(w, h) / 160);
+  if (s.t === "box") {
+    return (
+      <rect
+        x={Math.min(x1, x2)}
+        y={Math.min(y1, y2)}
+        width={Math.abs(x2 - x1)}
+        height={Math.abs(y2 - y1)}
+        rx={4}
+        fill="rgba(255, 46, 99, 0.08)"
+        stroke={INK}
+        strokeWidth={sw}
+      />
+    );
+  }
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  const head = Math.max(14, sw * 4.5);
+  const p = (ang: number) => `${x2 - head * Math.cos(a + ang)},${y2 - head * Math.sin(a + ang)}`;
+  // Stop the line short of the tip so the head stays sharp.
+  const lx = x2 - head * 0.6 * Math.cos(a), ly = y2 - head * 0.6 * Math.sin(a);
+  return (
+    <g>
+      <line x1={x1} y1={y1} x2={lx} y2={ly} stroke={INK} strokeWidth={sw} strokeLinecap="round" />
+      <polygon points={`${x2},${y2} ${p(0.45)} ${p(-0.45)}`} fill={INK} />
+    </g>
+  );
+}
+
+function Annotations({
+  videoRef,
+  tool,
+  shapes,
+  onShape,
+}: {
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  tool: Shape["t"] | null;
+  shapes: Shape[] | null;
+  onShape: (s: Shape) => void;
+}) {
+  // The picture inside the <video> box (it letterboxes), so drawings line up with the frame at any size.
+  const [box, setBox] = useState<{ l: number; t: number; w: number; h: number } | null>(null);
+  const [temp, setTemp] = useState<Shape | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    const measure = () => {
+      const ew = el.clientWidth, eh = el.clientHeight;
+      const ar = el.videoWidth && el.videoHeight ? el.videoWidth / el.videoHeight : ew / eh;
+      if (!ew || !eh) return;
+      const w = ew / eh > ar ? eh * ar : ew;
+      const h = ew / eh > ar ? eh : ew / ar;
+      setBox({ l: el.offsetLeft + (ew - w) / 2, t: el.offsetTop + (eh - h) / 2, w, h });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    el.addEventListener("loadedmetadata", measure);
+    document.addEventListener("fullscreenchange", measure);
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("loadedmetadata", measure);
+      document.removeEventListener("fullscreenchange", measure);
+    };
+  }, [videoRef]);
+
+  if (!box || (!tool && !shapes?.length)) return null;
+  const clamp = (n: number) => Math.max(0, Math.min(1, n));
+  const at = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) };
+  };
+  const all = [...(shapes ?? []), ...(temp ? [temp] : [])];
+
+  return (
+    <svg
+      className={`annot${tool ? " drawing" : ""}`}
+      style={{ left: box.l, top: box.t, width: box.w, height: box.h }}
+      width={box.w}
+      height={box.h}
+      aria-hidden={!tool}
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => {
+        if (!tool) return;
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const p = at(e);
+        start.current = p;
+        setTemp({ t: tool, x1: p.x, y1: p.y, x2: p.x, y2: p.y });
+      }}
+      onPointerMove={(e) => {
+        if (!tool || !start.current) return;
+        const p = at(e);
+        setTemp({ t: tool, x1: start.current.x, y1: start.current.y, x2: p.x, y2: p.y });
+      }}
+      onPointerUp={() => {
+        if (temp && Math.hypot(temp.x2 - temp.x1, temp.y2 - temp.y1) > 0.02) onShape(temp);
+        start.current = null;
+        setTemp(null);
+      }}
+    >
+      <defs>
+        <filter id="annot-shadow" x="-10%" y="-10%" width="120%" height="120%">
+          <feDropShadow dx="0" dy="0" stdDeviation="1.2" floodColor="#000" floodOpacity="0.6" />
+        </filter>
+      </defs>
+      <g filter="url(#annot-shadow)">
+        {all.map((sh, i) => (
+          <ShapeSvg key={i} s={sh} w={box.w} h={box.h} />
+        ))}
+      </g>
+    </svg>
   );
 }

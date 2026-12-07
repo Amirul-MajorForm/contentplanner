@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { deletePrefix, ensureBucketCors, objectSize, storageMode, uploadTarget } from "@/lib/storage";
+import { deleteObject, deletePrefix, ensureBucketCors, putStream, objectSize, storageMode, uploadTarget } from "@/lib/storage";
 import type { ActionResult } from "./actions";
 
 const revalidate = (clientId: string) => revalidatePath(`/c/${clientId}`, "layout");
@@ -184,14 +184,37 @@ export async function deleteEdit(editId: string): Promise<ActionResult> {
   return { ok: true };
 }
 
+/** Replace a version's thumbnail with a frame grabbed in the browser (JPEG, sent as form data). */
+export async function setThumbnail(form: FormData): Promise<ActionResult> {
+  await requireUser();
+  const versionId = String(form.get("versionId") ?? "");
+  const timeSec = Number(form.get("timeSec"));
+  const file = form.get("file");
+  if (!(file instanceof Blob) || file.type !== "image/jpeg" || file.size > 2 * 1024 * 1024) return { ok: false, error: "That frame couldn't be saved" };
+  const v = await db.editVersion.findUnique({ where: { id: versionId }, include: { edit: true } });
+  if (!v) return { ok: false, error: "That version no longer exists" };
+  const key = `${v.storageKey.replace(/\/[^/]+$/, "")}/thumb-${Date.now()}.jpg`;
+  await putStream(key, file.stream(), "image/jpeg");
+  const old = v.thumbKey;
+  await db.editVersion.update({ where: { id: v.id }, data: { thumbKey: key, thumbTimeSec: Number.isFinite(timeSec) ? timeSec : null } });
+  await db.edit.update({ where: { id: v.editId }, data: { updatedAt: new Date() } });
+  if (old && old !== key) await deleteObject(old);
+  revalidate(v.edit.clientId);
+  return { ok: true };
+}
+
 // ==========================================================================
 // Comments
 // ==========================================================================
+
+const unit = z.number().min(0).max(1);
+const ShapeZ = z.object({ t: z.enum(["arrow", "box"]), x1: unit, y1: unit, x2: unit, y2: unit });
 
 const CommentZ = z.object({
   body: z.string().trim().min(1, "Write a comment").max(4000),
   timeSec: z.number().min(0).nullable(),
   parentId: z.string().nullable(),
+  annotation: z.array(ShapeZ).max(20).nullable().optional(),
 });
 
 export async function addComment(versionId: string, input: z.input<typeof CommentZ>): Promise<ActionResult> {
@@ -212,6 +235,8 @@ export async function addComment(versionId: string, input: z.input<typeof Commen
       parentId: p.data.parentId,
       // Replies take their thread's time.
       timeSec: p.data.parentId ? null : p.data.timeSec,
+      // Drawings belong to a moment, so only on a top-level, time-pinned comment.
+      ...(p.data.annotation?.length && !p.data.parentId && p.data.timeSec != null ? { annotation: p.data.annotation } : {}),
     },
   });
   await db.edit.update({ where: { id: v.editId }, data: { updatedAt: new Date() } });

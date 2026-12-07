@@ -89,6 +89,14 @@ export async function uploadTarget(key: string, contentType: string) {
   return { direct: null, proxy };
 }
 
+/**
+ * Same-origin URL through the app (works in both modes). Used where the browser must read
+ * pixels, e.g. grabbing a frame for a thumbnail, which a cross-origin bucket URL would block.
+ */
+export function sameOriginUrl(key: string) {
+  return appRoute("/api/files", key, "get", VIEW_TTL);
+}
+
 /** A URL the browser can stream from (supports range requests for scrubbing). */
 export async function viewUrl(key: string) {
   if (storageMode() === "s3") {
@@ -152,6 +160,32 @@ export async function deletePrefix(prefix: string) {
     return;
   }
   if (storageMode() === "local") await rm(localPath(prefix), { recursive: true, force: true });
+}
+
+/** Read an object with an optional byte range, from the bucket or local disk. */
+export async function readObject(key: string, range: string | null) {
+  if (storageMode() !== "s3") return localFile(key, range);
+  try {
+    const r = await client().send(new GetObjectCommand({ Bucket: bucket(), Key: key, Range: range ?? undefined }));
+    const total = Number(/\/(\d+)$/.exec(r.ContentRange ?? "")?.[1] ?? r.ContentLength ?? 0);
+    const m = /bytes (\d+)-(\d+)/.exec(r.ContentRange ?? "");
+    const start = m ? Number(m[1]) : 0;
+    const end = m ? Number(m[2]) : total - 1;
+    return { status: (r.ContentRange ? 206 : 200) as 200 | 206, size: total, start, end, stream: r.Body as Readable };
+  } catch (e) {
+    if ((e as { name?: string }).name === "InvalidRange") return { status: 416 as const, size: (await objectSize(key)) ?? 0 };
+    throw e;
+  }
+}
+
+/** Remove one object (ignores missing ones). */
+export async function deleteObject(key: string) {
+  if (!safeKey(key)) return;
+  if (storageMode() === "s3") {
+    await client().send(new DeleteObjectsCommand({ Bucket: bucket(), Delete: { Objects: [{ Key: key }] } })).catch(() => {});
+    return;
+  }
+  if (storageMode() === "local") await rm(localPath(key), { force: true });
 }
 
 /** Local mode: read a file with optional byte range. */

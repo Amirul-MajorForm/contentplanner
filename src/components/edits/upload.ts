@@ -1,6 +1,6 @@
 "use client";
 
-import { cancelUpload, finishUpload, startUpload } from "@/app/edit-actions";
+import { cancelUpload, finishUpload, setThumbnail, startUpload } from "@/app/edit-actions";
 
 export type Meta = { durationSec: number | null; width: number | null; height: number | null; thumb: Blob | null; playable: boolean };
 
@@ -30,17 +30,7 @@ export function readMeta(file: File): Promise<Meta> {
     v.onloadedmetadata = () => {
       const dur = Number.isFinite(v.duration) ? v.duration : null;
       v.onseeked = () => {
-        const w = Math.min(640, v.videoWidth || 640);
-        const h = v.videoWidth ? Math.round((w * v.videoHeight) / v.videoWidth) : 360;
-        const c = document.createElement("canvas");
-        c.width = w;
-        c.height = h;
-        try {
-          c.getContext("2d")!.drawImage(v, 0, 0, w, h);
-          c.toBlob((b) => done({ durationSec: dur, width: v.videoWidth || null, height: v.videoHeight || null, thumb: b, playable: true }), "image/jpeg", 0.8);
-        } catch {
-          done({ durationSec: dur, width: v.videoWidth || null, height: v.videoHeight || null, thumb: null, playable: true });
-        }
+        grabFrame(v).then((thumb) => done({ durationSec: dur, width: v.videoWidth || null, height: v.videoHeight || null, thumb, playable: true }));
       };
       v.currentTime = Math.min(1, (dur ?? 2) / 4);
     };
@@ -125,3 +115,53 @@ export async function uploadVideo(opts: {
 }
 
 export const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
+
+/** Draw the video's current frame to a JPEG, longest side at most 720px. Null if the frame can't be read. */
+export function grabFrame(v: HTMLVideoElement): Promise<Blob | null> {
+  const vw = v.videoWidth, vh = v.videoHeight;
+  if (!vw || !vh) return Promise.resolve(null);
+  const scale = Math.min(1, 720 / Math.max(vw, vh));
+  const c = document.createElement("canvas");
+  c.width = Math.round(vw * scale);
+  c.height = Math.round(vh * scale);
+  try {
+    c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
+    return new Promise((r) => c.toBlob((b) => r(b), "image/jpeg", 0.82));
+  } catch {
+    return Promise.resolve(null);
+  }
+}
+
+/** Load a same-origin video off-screen, seek to `time` and grab that frame. */
+export function frameAt(url: string, time: number): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    const v = document.createElement("video");
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = "auto";
+    let settled = false;
+    const finish = (b: Blob | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      v.removeAttribute("src");
+      v.load();
+      resolve(b);
+    };
+    const timer = setTimeout(() => finish(null), 20000);
+    v.onerror = () => finish(null);
+    v.onloadedmetadata = () => {
+      v.onseeked = async () => finish(await grabFrame(v));
+      v.currentTime = Math.min(Math.max(0, time), Math.max(0, (v.duration || time) - 0.05));
+    };
+    v.src = url;
+  });
+}
+
+export async function saveThumbnail(versionId: string, blob: Blob, timeSec: number) {
+  const f = new FormData();
+  f.set("versionId", versionId);
+  f.set("timeSec", String(timeSec));
+  f.set("file", blob, "thumb.jpg");
+  return setThumbnail(f);
+}

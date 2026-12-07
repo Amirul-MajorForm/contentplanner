@@ -1,15 +1,18 @@
 import { Readable } from "node:stream";
-import { localFile, storageMode, verifyKey } from "@/lib/storage";
+import { readObject, storageMode, verifyKey } from "@/lib/storage";
 
-/** Local-storage mode only: serves uploaded files with range support so videos can scrub. */
+/**
+ * Serves stored files through the app with range support: all playback in local mode, and
+ * same-origin reads in bucket mode (e.g. grabbing a frame for a thumbnail).
+ */
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const key = url.searchParams.get("key") ?? "";
-  if (storageMode() !== "local" || !verifyKey(key, "get", url.searchParams.get("t"))) {
+  if (storageMode() === "off" || !verifyKey(key, "get", url.searchParams.get("t"))) {
     return new Response("Not found", { status: 404 });
   }
   try {
-    const f = await localFile(key, req.headers.get("range"));
+    const f = await readObject(key, req.headers.get("range"));
     if (f.status === 416) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${f.size}` } });
     const type = key.endsWith(".jpg") ? "image/jpeg" : key.endsWith(".webm") ? "video/webm" : key.endsWith(".mov") ? "video/quicktime" : "video/mp4";
     return new Response(Readable.toWeb(f.stream) as ReadableStream, {

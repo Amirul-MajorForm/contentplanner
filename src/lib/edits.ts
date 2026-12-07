@@ -1,7 +1,8 @@
 import "server-only";
 import type { EditStatus } from "@prisma/client";
 import { db } from "./db";
-import { viewUrl } from "./storage";
+import { sameOriginUrl, viewUrl } from "./storage";
+import type { Shape } from "./shapes";
 
 
 export type EditCard = {
@@ -108,12 +109,15 @@ export async function getEditForReview(editId: string, versionNumber?: number) {
       height: v.height,
       url: await viewUrl(v.storageKey),
       thumbUrl: v.thumbKey ? await viewUrl(v.thumbKey) : null,
+      thumbTimeSec: v.thumbTimeSec,
+      frameUrl: sameOriginUrl(v.storageKey),
     },
     comments: comments.map((c) => ({
       id: c.id,
       parentId: c.parentId,
       body: c.body,
       timeSec: c.timeSec,
+      annotation: Array.isArray(c.annotation) ? (c.annotation as Shape[]) : null,
       resolved: c.resolved,
       resolvedBy: c.resolvedBy?.name ?? null,
       createdAt: c.createdAt,

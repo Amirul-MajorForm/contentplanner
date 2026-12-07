@@ -11,7 +11,7 @@ import { Icon } from "../Icon";
 import { Sheet } from "../Sheet";
 import { useShell } from "../Shell";
 import { useToast } from "../Toast";
-import { isAbort, readMeta, uploadVideo, type Meta } from "./upload";
+import { grabFrame, isAbort, readMeta, saveThumbnail, uploadVideo, type Meta } from "./upload";
 
 export type EditCardData = {
   id: string;
@@ -73,7 +73,7 @@ type Job = {
   progress: number;
   startedAt: number;
 };
-type Done = { editId: string; number: number; title: string; thumbUrl: string | null; file: File; meta: Meta | null };
+type Done = { editId: string; versionId: string; number: number; title: string; thumbUrl: string | null; file: File; meta: Meta | null };
 
 const baseName = (f: File) => f.name.replace(/\.[^.]+$/, "");
 
@@ -144,9 +144,21 @@ function UploadedDialog({
   const [title, setTitle] = useState(done.title);
   const [ideaId, setIdeaId] = useState("");
   const [pending, start] = useTransition();
+  const firstFrame = Math.min(1, (done.meta?.durationSec ?? 2) / 4);
+  const [frame, setFrame] = useState(firstFrame);
+  const video = useRef<HTMLVideoElement>(null);
+  const [src] = useState(() => URL.createObjectURL(done.file));
+  useEffect(() => () => URL.revokeObjectURL(src), [src]);
 
   const save = (open: boolean) =>
     start(async () => {
+      if (frame !== firstFrame && video.current) {
+        const blob = await grabFrame(video.current);
+        if (blob) {
+          const r = await saveThumbnail(done.versionId, blob, frame);
+          if (!r.ok) toast(r.error, "error");
+        }
+      }
       if (title.trim() !== done.title || ideaId) {
         const r = await updateEdit(done.editId, { title: title.trim() || done.title, ideaId: ideaId || null });
         if (!r.ok) return toast(r.error, "error");
@@ -180,7 +192,35 @@ function UploadedDialog({
           save(true);
         }}
       >
-        {done.thumbUrl ? (
+        {done.meta?.playable && done.meta.durationSec ? (
+          <div className="frame-pick">
+            <video
+              ref={video}
+              src={src}
+              muted
+              playsInline
+              preload="auto"
+              onLoadedMetadata={(e) => (e.currentTarget.currentTime = firstFrame)}
+            />
+            <div className="frame-row">
+              <label htmlFor="thumb-frame" style={{ whiteSpace: "nowrap" }}>Thumbnail frame</label>
+              <input
+                id="thumb-frame"
+                type="range"
+                min={0}
+                max={done.meta.durationSec}
+                step={0.04}
+                value={frame}
+                onChange={(e) => {
+                  const t = Number(e.target.value);
+                  setFrame(t);
+                  if (video.current) video.current.currentTime = t;
+                }}
+              />
+              <span className="tc">{fmtTime(frame)}</span>
+            </div>
+          </div>
+        ) : done.thumbUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img className="uploaded-preview" src={done.thumbUrl} alt="" />
         ) : null}
@@ -273,7 +313,7 @@ export function EditsView({
         onPhase: (phase) => setJob((j) => j && { ...j, phase, startedAt: phase === "uploading" ? Date.now() : j.startedAt }),
         onProgress: (progress) => setJob((j) => j && { ...j, progress }),
       });
-      setDone({ editId: t.editId, number: t.number, title, thumbUrl, file, meta });
+      setDone({ editId: t.editId, versionId: t.versionId, number: t.number, title, thumbUrl, file, meta });
       router.refresh();
     } catch (e) {
       if (thumbUrl) URL.revokeObjectURL(thumbUrl);

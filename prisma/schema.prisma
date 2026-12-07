@@ -396,6 +396,8 @@ model EditVersion {
   number       Int
   storageKey   String
   thumbKey     String?
+  /// Frame the thumbnail was taken from, in seconds.
+  thumbTimeSec Float?
   fileName     String
   contentType  String
   sizeBytes    BigInt
@@ -422,6 +424,8 @@ model EditComment {
   body         String
   /// Seconds into the video; null for a general comment or a reply.
   timeSec      Float?
+  /// Drawn highlights on the frame at timeSec: [{ t: "arrow" | "box", x1, y1, x2, y2 }], 0..1 of the video frame.
+  annotation   Json?
   resolved     Boolean   @default(false)
   resolvedById String?
   createdAt    DateTime  @default(now())
