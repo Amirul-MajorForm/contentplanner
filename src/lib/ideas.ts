@@ -14,6 +14,7 @@ export type IdeaListItem = {
   createdAt: string;
   voteClosesAt: string | null;
   shootDate: string | null;
+  postDate: string | null;
   keep: number;
   pass: number;
   comments: number;
@@ -30,7 +31,7 @@ export async function listIdeas(clientId: string, forClient = false): Promise<Id
     orderBy: { createdAt: "desc" },
     select: {
       id: true, title: true, format: true, platforms: true, stage: true, notes: true,
-      createdAt: true, voteClosesAt: true, shootDate: true, sharedWithClient: true, clientDecision: true, hook: true,
+      createdAt: true, voteClosesAt: true, shootDate: true, postDate: true, sharedWithClient: true, clientDecision: true, hook: true,
       owner: { select: { name: true } },
       votes: { select: { value: true } },
       _count: { select: { comments: forClient ? { where: { internal: false } } : true, refs: true } },
@@ -47,6 +48,7 @@ export async function listIdeas(clientId: string, forClient = false): Promise<Id
     createdAt: r.createdAt.toISOString(),
     voteClosesAt: r.voteClosesAt?.toISOString() ?? null,
     shootDate: r.shootDate?.toISOString() ?? null,
+    postDate: r.postDate?.toISOString() ?? null,
     keep: r.votes.filter((v) => v.value === "keep").length,
     pass: r.votes.filter((v) => v.value === "pass").length,
     comments: r._count.comments,

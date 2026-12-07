@@ -101,6 +101,9 @@ model Client {
   name      String
   accent    Accent   @default(blue)
   archived  Boolean  @default(false)
+  /// Handles shown on the feed preview, without the @.
+  igHandle     String?
+  tiktokHandle String?
   createdAt DateTime @default(now())
 
   ideas    Idea[]

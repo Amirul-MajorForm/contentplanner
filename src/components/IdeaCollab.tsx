@@ -126,7 +126,7 @@ export function ClientBrief({ idea }: { idea: DetailIdea }) {
     ["Key message", idea.keyMessage],
     ["CTA", idea.cta],
     ["Shoot", [idea.shootDate ? fmtDay(idea.shootDate) : null, idea.shootLocation].filter(Boolean).join(" · ") || null],
-    ["Post date", idea.postDate ? fmtDay(idea.postDate) : null],
+    ["Target post date", idea.postDate ? fmtDay(idea.postDate) : null],
   ];
   const links = idea.refs.filter((r) => r.url);
   return (

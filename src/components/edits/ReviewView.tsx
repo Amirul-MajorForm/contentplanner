@@ -84,6 +84,8 @@ export function ReviewView({ clientId, meId, isTeam, ideas, edit }: ReviewProps)
   const [draft, setDraft] = useState<Shape[]>([]);
   const [paused, setPaused] = useState(true);
   const [thumbBusy, setThumbBusy] = useState(false);
+  // Quick comment pinned to the playhead, opened from the callout above the scrubber.
+  const [quickAt, setQuickAt] = useState<number | null>(null);
   const toast = useToast();
   const statusRun = useRun();
   // Optimistic only while the change is in flight; otherwise always the server's value.
@@ -256,6 +258,16 @@ export function ReviewView({ clientId, meId, isTeam, ideas, edit }: ReviewProps)
           tool={tool}
           shapes={shown}
           onShape={(sh) => setDraft((d) => [...d, sh])}
+          quickOpen={quickAt != null}
+          onQuick={(at) => {
+            videoRef.current?.pause();
+            setQuickAt(at);
+          }}
+          quick={
+            quickAt != null && (
+              <QuickComment key={quickAt} versionId={v.id} isTeam={isTeam} at={quickAt} onClose={() => setQuickAt(null)} />
+            )
+          }
           onMarker={(c) => {
             setActiveId(c.id);
             if (c.annotation?.length) videoRef.current?.pause();
@@ -319,6 +331,9 @@ function Player({
   tool,
   shapes,
   onShape,
+  onQuick,
+  quickOpen,
+  quick,
 }: {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   src: string;
@@ -331,6 +346,9 @@ function Player({
   tool: Shape["t"] | null;
   shapes: Shape[] | null;
   onShape: (s: Shape) => void;
+  onQuick: (at: number) => void;
+  quickOpen: boolean;
+  quick: React.ReactNode;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -492,6 +510,20 @@ function Player({
             <div className="scrub-fill" style={{ width: pct(t) }} />
           </div>
           <div className="scrub-head" style={{ left: pct(t) }} />
+          {!playing && !tool && !quickOpen && !error && dur > 0 && t > 0.05 && (
+            <button
+              type="button"
+              className="scrub-callout"
+              style={{ left: `clamp(70px, ${pct(t)}, calc(100% - 70px))` }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuick(t);
+              }}
+            >
+              <Icon name="plus" size={14} /> Comment at {fmtTime(t)}
+            </button>
+          )}
           {hover != null && (
             <span className="scrub-tip" style={{ left: pct(hover) }}>
               {fmtTime(hover)}
@@ -562,8 +594,60 @@ function Player({
             </svg>
           </button>
         </div>
+        {quick}
       </div>
     </div>
+  );
+}
+
+/** One-line composer inside the player bar, so a comment can be left right where you scrubbed. */
+function QuickComment({ versionId, isTeam, at, onClose }: { versionId: string; isTeam: boolean; at: number; onClose: () => void }) {
+  const [body, setBody] = useState("");
+  const [internal, setInternal] = useState(false);
+  const post = useRun();
+  const submit = () => {
+    if (!body.trim() || post.pending) return;
+    post.run(() => addComment(versionId, { body, timeSec: at, parentId: null, annotation: null, internal: isTeam && internal }), onClose);
+  };
+  return (
+    <form
+      className="quick-comment"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
+    >
+      <div className="qc-row">
+        <span className="qc-at">{fmtTime(at)}</span>
+        <label className="sr-only" htmlFor="quick-comment">Comment at {fmtTime(at)}</label>
+        <input
+          id="quick-comment"
+          className="qc-input"
+          autoFocus
+          autoComplete="off"
+          enterKeyHint="send"
+          value={body}
+          placeholder={internal ? "Team-only note…" : "What should change here?"}
+          onChange={(e) => setBody(e.target.value)}
+        />
+        <button type="submit" className="qc-send" disabled={post.pending || !body.trim()} aria-label="Post comment">
+          <Icon name="send" size={16} />
+        </button>
+      </div>
+      <div className="qc-foot">
+        {isTeam ? (
+          <label className="pin">
+            <input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Team only
+          </label>
+        ) : (
+          <span />
+        )}
+        <button type="button" className="qc-cancel" onClick={onClose}>Cancel</button>
+      </div>
+    </form>
   );
 }
 

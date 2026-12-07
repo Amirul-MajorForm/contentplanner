@@ -298,6 +298,7 @@ function IdeaRow({ idea: i, clientId, alert }: { idea: IdeaListItem; clientId: s
   }
 
   const meta = [i.ownerName ?? "No owner", fmtAge(i.createdAt)];
+  if (i.postDate) meta.unshift(`Posts ${fmtDay(i.postDate)}`);
   if (votes) meta.push(plural(votes, "vote"));
   if (i.comments) meta.push(plural(i.comments, "comment"));
   if (!votes && !i.comments) meta.push(i.refs ? "Reference attached" : "No votes yet");

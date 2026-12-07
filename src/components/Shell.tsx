@@ -119,6 +119,8 @@ export function Shell({
     ? "strategy"
     : pathname.startsWith(`${base}/shoots`)
     ? "shoots"
+    : pathname.startsWith(`${base}/feed`)
+    ? "feed"
     : pathname.startsWith(`${base}/edits`)
       ? "edits"
       : pathname.startsWith(`${base}/people`)
@@ -134,11 +136,13 @@ export function Shell({
         { id: "calendar", label: "Calendar", icon: "calendar", href: null },
         { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
         { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
+        { id: "feed", label: "Feed preview", icon: "grid", href: `${base}/feed` },
       ]
     : [
         { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
         { id: "ideas", label: "Ideas", icon: "bulb", href: base },
         { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
+        { id: "feed", label: "Feed preview", icon: "grid", href: `${base}/feed` },
       ];
   const bottom = user.isTeam
     ? [
@@ -146,11 +150,13 @@ export function Shell({
         { id: "ideas", label: "Ideas", icon: "bulb", href: base },
         { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
         { id: "edits", label: "Edits", icon: "video", href: `${base}/edits` },
+        { id: "feed", label: "Feed", icon: "grid", href: `${base}/feed` },
       ]
     : [
         { id: "edits", label: "Edits", icon: "video", href: `${base}/edits` },
         { id: "ideas", label: "Ideas", icon: "bulb", href: base },
         { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
+        { id: "feed", label: "Feed", icon: "grid", href: `${base}/feed` },
       ];
 
   return (
@@ -272,7 +278,7 @@ export function Shell({
           <div className="main">{children}</div>
 
           {!onDetail && (
-            <nav className={`bottom-nav${bottom.length === 3 ? " three" : ""}`} aria-label="Sections">
+            <nav className="bottom-nav" aria-label="Sections">
               {bottom.map((b) => (
                 <Link key={b.id} href={b.href} aria-current={section === b.id ? "page" : undefined}>
                   <Icon name={b.icon} size={22} />

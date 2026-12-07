@@ -258,7 +258,7 @@ export function IdeaDetailView({
                 onSave={(v) => saveField("shootDate", v, { shootDate: v ? new Date(`${v}T04:00:00Z`).toISOString() : null })}
               />
               <BriefDate
-                label="Post date"
+                label="Target post date"
                 value={idea.postDate}
                 onSave={(v) => saveField("postDate", v, { postDate: v ? new Date(`${v}T04:00:00Z`).toISOString() : null })}
               />
