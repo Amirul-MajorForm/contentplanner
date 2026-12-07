@@ -114,7 +114,7 @@ export function IdeasView({ ideas, initialStage, initialFormat, initialQuery }: 
 
   const total = ideas.filter((i) => i.stage !== "archived").length;
 
-  const stageSeg = (
+  const stageSeg = visibleStages.length < 2 ? null : (
     <div className="seg" role="tablist" aria-label="Stage">
       {visibleStages.map((s) => (
         <button
@@ -149,14 +149,14 @@ export function IdeasView({ ideas, initialStage, initialFormat, initialQuery }: 
           <div className="header-title">
             <h1>
               <span className="only-mobile">{client.name}</span>
-              <span className="only-desktop">Ideas</span>
+              <span className="only-desktop"><Greeting /></span>
             </h1>
             <div className="sub">
               <span className="only-mobile">
                 <Greeting /> · {monthName()}
               </span>
               <span className="only-desktop">
-                <Greeting /> · {client.name} · {monthName()} · {plural(total, "idea")}
+                Ideas for {client.name} · {monthName()} · {plural(total, "idea")}
               </span>
             </div>
           </div>
@@ -209,7 +209,7 @@ export function IdeasView({ ideas, initialStage, initialFormat, initialQuery }: 
             />
           </div>
         )}
-        <div className="header-second only-mobile">{stageSeg}</div>
+        {stageSeg && <div className="header-second only-mobile">{stageSeg}</div>}
       </header>
 
       <div className="content content-narrow">

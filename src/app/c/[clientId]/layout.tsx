@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { listClients } from "@/lib/ideas";
@@ -20,9 +21,11 @@ export default async function ClientLayout({
   const clients = await listClients();
   const client = clients.find((c) => c.id === clientId);
   if (!client) notFound();
+  const rail = (await cookies()).get("sb")?.value === "rail";
   const slim = (c: (typeof clients)[number]) => ({ id: c.id, name: c.name, accent: c.accent });
   return (
     <Shell
+      initialRail={rail}
       client={slim(client)}
       clients={user.isTeam ? clients.map(slim) : [slim(client)]}
       user={{ id: user.id, name: user.name, email: user.email, avatarColor: user.avatarColor, avatarIcon: user.avatarIcon, isTeam: user.isTeam, isAdmin: user.isAdmin }}

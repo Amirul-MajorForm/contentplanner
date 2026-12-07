@@ -379,9 +379,9 @@ export function EditsView({
             <Icon name="menu" size={20} />
           </button>
           <div className="header-title">
-            <h1>Edits &amp; Approvals</h1>
+            <h1>{mayUpload ? <>Edits &amp; Approvals</> : <Greeting />}</h1>
             <div className="sub">
-              {mayUpload ? <>{clientName} · videos, versions and review</> : <><Greeting /> · {clientName} videos to review</>}
+              {mayUpload ? <>{clientName} · videos, versions and review</> : <>Edits &amp; Approvals · {clientName} videos from MajorForm to review</>}
             </div>
           </div>
           {mayUpload && (

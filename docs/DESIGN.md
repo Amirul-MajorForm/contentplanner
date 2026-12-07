@@ -9,7 +9,7 @@ This app follows the design language of **MajorView**, an internal paid-media pe
 All values below are taken from MajorView's production code.
 
 > **ContentLab overrides (Dec 2026).** This app is called **ContentLab** and uses its own colours:
-> coral accent + charcoal sidebar, zinc neutrals, one accent for every client (no per-client
+> coral accent + charcoal selection, zinc neutrals, one accent for every client (no per-client
 > accent themes, so section 4.3 is not used). The live values are in `src/app/globals.css`
 > and replace the colour values in section 4.1. Everything else here (layout, type, spacing,
 > components, states, do / don't) still applies.
@@ -20,8 +20,18 @@ All values below are taken from MajorView's production code.
 > | `--accent-light` | #fff1f2 | #4c1d24 |
 > | `--on-accent` (text on accent fills) | #ffffff | #18181b |
 > | Logo gradient | #f43f5e to #fb923c | same |
-> | `--sb-bg` (sidebar) | #18181b | #111113 |
-> | `--bg` / `--surface` | #f4f4f5 / #ffffff | #0c0c0e / #18181b |
+> | `--ink` / `--on-ink` (selected nav, tabs, chips) | #18181b / #ffffff | #f4f4f5 / #18181b |
+> | `--bg` (canvas) / `--surface` (panels) | #efeff0 / #ffffff | #0c0c0e / #18181b |
+>
+> **Look (Dec 2026).** Soft gray canvas with floating white panels (radius 20, sidebar groups 22).
+> The sidebar is three floating groups (brand and client, pages, account) and collapses to a
+> 92px icon rail with the button next to the logo or the `[` key; the choice is kept in the `sb`
+> cookie. Selection uses charcoal ink pills; coral stays for primary actions and links only.
+> Buttons, tabs and chips are pills; tab strips fit their content on desktop. Labels are
+> sentence case (no uppercase eyebrows). The page title sits on the canvas, and Ideas and
+> client Edits greet the user by name. DM Sans for all UI text; Space Grotesk only for the
+> wordmark. Cards lift 1 to 2px on hover; no hover movement under reduced motion. Avoid
+> one-sided border bars, gradient text and decorative glass.
 
 ---
 

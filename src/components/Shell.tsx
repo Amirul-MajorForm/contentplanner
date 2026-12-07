@@ -60,11 +60,14 @@ export function Shell({
   client,
   clients,
   user,
+  initialRail = false,
   children,
 }: {
   client: ShellClient;
   clients: ShellClient[];
   user: ShellUser;
+  /** Desktop sidebar collapsed to an icon rail (saved in a cookie so it renders right first time). */
+  initialRail?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -74,6 +77,19 @@ export function Shell({
   const [profile, setProfile] = useState(false);
   const [addClient, setAddClient] = useState(false);
   const { theme, toggle } = useTheme();
+  const [rail, setRail] = useState(initialRail);
+  const toggleRail = useCallback(() => {
+    setRail((r) => {
+      document.cookie = `sb=${r ? "full" : "rail"}; path=/; max-age=31536000; samesite=lax`;
+      return !r;
+    });
+  }, []);
+  const clientInitials = client.name
+    .split(/\s+/)
+    .filter((w) => /[A-Za-z0-9]/.test(w[0] ?? ""))
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
 
   useEffect(() => setDrawer(false), [pathname]);
   useEffect(() => {
@@ -89,10 +105,14 @@ export function Shell({
         e.preventDefault();
         setCapture(true);
       }
+      if (e.key === "[") {
+        e.preventDefault();
+        toggleRail();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [user.isTeam]);
+  }, [user.isTeam, toggleRail]);
 
   const base = `/c/${client.id}`;
   const section = pathname.startsWith(`${base}/strategy`)
@@ -138,108 +158,113 @@ export function Shell({
       value={{ client, clients, user, openDrawer: () => setDrawer(true), openCapture: () => setCapture(true) }}
     >
       <ToastProvider>
-        <div className={`shell ${onDetail ? "" : "has-bottom-nav"}`}>
+        <div className={`shell ${onDetail ? "" : "has-bottom-nav"}`} data-sb={rail ? "rail" : "full"}>
           <div className="scrim only-mobile" data-open={drawer} onClick={() => setDrawer(false)} />
           <aside className="sidebar" data-open={drawer} aria-label="Main menu">
-            <div className="logo">
-              <div className="logo-mark" />
-              <span className="logo-word">ContentLab</span>
-              <button
-                type="button"
-                className="close-btn only-mobile"
-                style={{ marginLeft: "auto", background: "var(--sb-hover)", color: "var(--sb-text-active)" }}
-                onClick={() => setDrawer(false)}
-                aria-label="Close menu"
-              >
-                ×
-              </button>
-            </div>
-            <div>
-              <div className="sb-label">{user.isTeam ? "Client" : "Brand"}</div>
-              {user.isTeam ? (
-              <div className="sb-select-wrap">
-                <label htmlFor="client-switch" className="sr-only">
-                  Client
-                </label>
-                <select
-                  id="client-switch"
-                  className="sb-select"
-                  value={client.id}
-                  onChange={(e) => {
-                    if (e.target.value === ADD_CLIENT) {
-                      setDrawer(false);
-                      return setAddClient(true);
-                    }
-                    router.push(`/c/${e.target.value}`);
-                  }}
+            <div className="sb-group sb-top">
+              <div className="logo">
+                <div className="logo-mark" aria-hidden="true" />
+                <span className="logo-word sb-text">ContentLab</span>
+                <button
+                  type="button"
+                  className="sb-collapse only-desktop"
+                  onClick={toggleRail}
+                  aria-label={rail ? "Expand menu" : "Collapse menu"}
+                  aria-pressed={rail}
+                  data-tip={rail ? "Expand menu  [" : undefined}
+                  title={rail ? undefined : "Collapse menu  ["}
                 >
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                  <option disabled>──────────</option>
-                  <option value={ADD_CLIENT}>+ Add client…</option>
-                </select>
-                <Icon name="down" size={16} />
+                  <Icon name="sidebar" size={17} />
+                </button>
+                <button type="button" className="close-btn only-mobile" style={{ marginLeft: "auto" }} onClick={() => setDrawer(false)} aria-label="Close menu">
+                  ×
+                </button>
               </div>
+              {user.isTeam ? (
+                <div className="sb-select-wrap" data-tip={rail ? client.name : undefined}>
+                  <span className="sb-client-mark" aria-hidden="true">{clientInitials}</span>
+                  <span className="sb-client-name sb-text" aria-hidden="true">
+                    <span className="sb-client-kicker">Client</span>
+                    {client.name}
+                  </span>
+                  <label htmlFor="client-switch" className="sr-only">Client</label>
+                  <select
+                    id="client-switch"
+                    className="sb-select"
+                    value={client.id}
+                    onChange={(e) => {
+                      if (e.target.value === ADD_CLIENT) {
+                        setDrawer(false);
+                        return setAddClient(true);
+                      }
+                      router.push(`/c/${e.target.value}`);
+                    }}
+                  >
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                    <option disabled>──────────</option>
+                    <option value={ADD_CLIENT}>+ Add client…</option>
+                  </select>
+                  <span className="sb-chev sb-text" aria-hidden="true"><Icon name="down" size={15} /></span>
+                </div>
               ) : (
-                <div className="sb-brand">{client.name}</div>
+                <div className="sb-brand" data-tip={rail ? client.name : undefined}>
+                  <span className="sb-client-mark" aria-hidden="true">{clientInitials}</span>
+                  <span className="sb-text">{client.name}</span>
+                </div>
               )}
             </div>
-            <nav>
-              <div className="sb-label">Main menu</div>
-              <div className="nav">
-                {nav.map((n) =>
-                  n.href ? (
-                    <Link
-                      key={n.id}
-                      href={n.href}
-                      className="nav-item"
-                      aria-current={section === n.id ? "page" : undefined}
-                    >
-                      <Icon name={n.icon} />
-                      {n.label}
-                    </Link>
-                  ) : (
-                    <span key={n.id} className="nav-item" aria-disabled="true">
-                      <Icon name={n.icon} />
-                      {n.label}
-                      <span className="nav-soon">Soon</span>
-                    </span>
-                  ),
-                )}
-              </div>
+
+            <nav className="sb-group sb-nav" aria-label="Sections">
+              {nav.map((n) =>
+                n.href ? (
+                  <Link key={n.id} href={n.href} className="nav-item" aria-current={section === n.id ? "page" : undefined} data-tip={rail ? n.label : undefined}>
+                    <Icon name={n.icon} />
+                    <span className="sb-text">{n.label}</span>
+                  </Link>
+                ) : (
+                  <span key={n.id} className="nav-item" aria-disabled="true" data-tip={rail ? `${n.label} (soon)` : undefined}>
+                    <Icon name={n.icon} />
+                    <span className="sb-text">{n.label}</span>
+                    <span className="nav-soon sb-text">Soon</span>
+                  </span>
+                ),
+              )}
             </nav>
-            <div className="sb-bottom">
+
+            <div className="sb-group sb-bottom">
               {user.isTeam && (
-                <Link href={`${base}/people`} className="nav-item" aria-current={section === "people" ? "page" : undefined}>
+                <Link href={`${base}/people`} className="nav-item" aria-current={section === "people" ? "page" : undefined} data-tip={rail ? "People" : undefined}>
                   <Icon name="users" />
-                  People
+                  <span className="sb-text">People</span>
                 </Link>
               )}
-              <button type="button" className="nav-item" onClick={toggle}>
+              <button type="button" className="nav-item" onClick={toggle} data-tip={rail ? (theme === "dark" ? "Light mode" : "Dark mode") : undefined}>
                 <Icon name={theme === "dark" ? "sun" : "moon"} />
-                {theme === "dark" ? "Light mode" : "Dark mode"}
+                <span className="sb-text">{theme === "dark" ? "Light mode" : "Dark mode"}</span>
               </button>
               <form action={signOutAction}>
-                <button type="submit" className="nav-item" title={user.email}>
+                <button type="submit" className="nav-item" title={rail ? undefined : user.email} data-tip={rail ? "Sign out" : undefined}>
                   <Icon name="logout" />
-                  Sign out
+                  <span className="sb-text">Sign out</span>
                 </button>
               </form>
               <button
                 type="button"
                 className="nav-item sb-me"
-                title="Change your name, colour and icon"
+                title={rail ? undefined : "Change your name, colour and icon"}
+                data-tip={rail ? `${user.name} · edit profile` : undefined}
                 onClick={() => {
                   setDrawer(false);
                   setProfile(true);
                 }}
               >
-                <Avatar user={user} size={24} />
-                <span className="sb-me-name">{user.name}</span>
-                <Icon name="pencil" size={14} />
+                <Avatar user={user} size={26} />
+                <span className="sb-me-name sb-text">{user.name}</span>
+                <span className="sb-text sb-me-edit"><Icon name="pencil" size={14} /></span>
               </button>
             </div>
           </aside>
