@@ -506,6 +506,8 @@ model Carousel {
   /// [{ id, format, title, body, items, photoId }]
   slides      Json     @default("[]")
   caption     String   @default("")
+  /// The slides and caption before the last regenerate, for undo
+  previous    Json?
   createdById String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

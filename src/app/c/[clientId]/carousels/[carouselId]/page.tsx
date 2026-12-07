@@ -36,6 +36,7 @@ export default async function CarouselStudioPage({ params }: { params: Promise<{
         pointers: c.pointers as Pointers | null,
         slides: c.slides as Slide[],
         caption: c.caption,
+        hasPrevious: c.previous != null,
         updatedAt: c.updatedAt.toISOString(),
       }}
     />

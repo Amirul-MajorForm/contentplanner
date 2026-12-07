@@ -80,7 +80,7 @@ const PatchZ = z
     slideCount: z.number().int().min(3).max(10),
     aspect: z.enum(ASPECTS.map((a) => a.id) as [string, ...string[]]),
     accent: z.string().regex(/^#[0-9a-f]{6}$/i),
-    slides: z.array(SlideInZ).max(10),
+    slides: z.array(SlideInZ).max(20),
     caption: z.string().max(5000),
     pointers: z.object({
       hooks: z.array(z.object({ text: z.string().max(500), picked: z.boolean() })).max(20),
@@ -278,9 +278,38 @@ export async function buildSlides(id: string, notes?: string): Promise<ActionRes
       fun,
     });
     // Keep the photos already placed, slide by slide.
+    // Keep the photos and styling already set, slide by slide, and the old text for undo.
     const old = c.slides as Slide[];
-    const slides: Slide[] = out.slides.slice(0, 10).map((s, i) => ({ id: newSlideId(), ...s, items: s.items.slice(0, 12), photoId: old[i]?.photoId ?? null }));
-    await db.carousel.update({ where: { id }, data: { slides: json(slides), caption: out.caption } });
+    const slides: Slide[] = out.slides.slice(0, 10).map((s, i) => ({
+      id: newSlideId(),
+      ...s,
+      items: s.items.slice(0, 12),
+      photoId: old[i]?.photoId ?? null,
+      ...(old[i]?.style ? { style: old[i].style } : {}),
+    }));
+    await db.carousel.update({
+      where: { id },
+      data: {
+        slides: json(slides),
+        caption: out.caption,
+        previous: old.length ? json({ slides: old, caption: c.caption }) : Prisma.DbNull,
+      },
+    });
+    return { ok: true };
+  });
+}
+
+/** Put back the slides and caption from before the last regenerate. */
+export async function undoRegenerate(id: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireTeam();
+    const c = await db.carousel.findUnique({ where: { id }, select: { previous: true, slides: true, caption: true } });
+    const prev = c?.previous as { slides: Slide[]; caption: string } | null;
+    if (!c || !prev) return { ok: false, error: "There's nothing to undo" };
+    await db.carousel.update({
+      where: { id },
+      data: { slides: json(prev.slides), caption: prev.caption, previous: json({ slides: c.slides, caption: c.caption }) },
+    });
     return { ok: true };
   });
 }
