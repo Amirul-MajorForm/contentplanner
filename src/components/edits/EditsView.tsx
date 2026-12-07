@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 import type { EditStatus } from "@prisma/client";
-import { EDIT_STATUSES, EDIT_STATUS_LABEL, EDIT_STATUS_TONE, fmtTime } from "@/lib/constants";
+import { updateEdit } from "@/app/edit-actions";
+import { EDIT_STATUSES, EDIT_STATUS_LABEL, EDIT_STATUS_TONE, fmtBytes, fmtTime } from "@/lib/constants";
 import { fmtAge } from "@/lib/dates";
 import { Icon } from "../Icon";
+import { Sheet } from "../Sheet";
 import { useShell } from "../Shell";
-import { UploadSheet } from "./UploadSheet";
+import { useToast } from "../Toast";
+import { isAbort, readMeta, uploadVideo, type Meta } from "./upload";
 
 export type EditCardData = {
   id: string;
@@ -61,6 +65,151 @@ export function EditCards({ clientId, edits, showIdea = true }: { clientId: stri
   );
 }
 
+type Job = {
+  file: File;
+  meta: Meta | null;
+  thumbUrl: string | null;
+  phase: "reading" | "uploading" | "saving";
+  progress: number;
+  startedAt: number;
+};
+type Done = { editId: string; number: number; title: string; thumbUrl: string | null; file: File; meta: Meta | null };
+
+const baseName = (f: File) => f.name.replace(/\.[^.]+$/, "");
+
+function eta(job: Job) {
+  if (job.phase !== "uploading" || job.progress < 0.02) return null;
+  const elapsed = (Date.now() - job.startedAt) / 1000;
+  const left = (elapsed / job.progress) * (1 - job.progress);
+  if (!Number.isFinite(left)) return null;
+  return left < 60 ? `${Math.max(1, Math.round(left))}s left` : `${Math.round(left / 60)} min left`;
+}
+
+/** Inline upload card: file, poster frame, progress bar and cancel. */
+function UploadProgress({ job, onCancel }: { job: Job; onCancel: () => void }) {
+  const pct = Math.round(job.progress * 100);
+  const label =
+    job.phase === "reading" ? "Preparing…" : job.phase === "saving" ? "Finishing…" : `Uploading ${pct}%`;
+  return (
+    <div className="card upload-card" aria-live="polite">
+      <div className="up-thumb">
+        {job.thumbUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={job.thumbUrl} alt="" />
+        ) : (
+          <Icon name="video" size={22} />
+        )}
+      </div>
+      <div className="up-main">
+        <div className="up-name">{job.file.name}</div>
+        <div
+          className={`q-progress${job.phase === "uploading" ? "" : " indeterminate"}`}
+          role="progressbar"
+          aria-label="Upload progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={job.phase === "uploading" ? pct : undefined}
+        >
+          <div style={{ width: `${job.phase === "uploading" ? pct : 0}%` }} />
+        </div>
+        <div className="up-stats">
+          <span>
+            <strong style={{ color: "var(--text)" }}>{label}</strong>
+            {job.phase === "uploading" && ` · ${fmtBytes(job.file.size * job.progress)} of ${fmtBytes(job.file.size)}`}
+          </span>
+          <span>{eta(job)}</span>
+        </div>
+      </div>
+      <button type="button" className="btn" onClick={onCancel} disabled={job.phase === "saving"}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+/** Popup after an upload: name it and optionally link an idea. */
+function UploadedDialog({
+  clientId,
+  done,
+  ideas,
+  onClose,
+}: {
+  clientId: string;
+  done: Done;
+  ideas: { id: string; title: string }[];
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const [title, setTitle] = useState(done.title);
+  const [ideaId, setIdeaId] = useState("");
+  const [pending, start] = useTransition();
+
+  const save = (open: boolean) =>
+    start(async () => {
+      if (title.trim() !== done.title || ideaId) {
+        const r = await updateEdit(done.editId, { title: title.trim() || done.title, ideaId: ideaId || null });
+        if (!r.ok) return toast(r.error, "error");
+      }
+      onClose();
+      if (open) router.push(`/c/${clientId}/edits/${done.editId}`);
+      router.refresh();
+    });
+
+  return (
+    <Sheet
+      center
+      title="Video uploaded"
+      onClose={() => save(false)}
+      footer={
+        <div className="row" style={{ width: "100%" }}>
+          <button type="button" className="btn" disabled={pending} onClick={() => save(false)}>
+            Save
+          </button>
+          <button type="button" className="btn btn-primary" style={{ flex: 1 }} disabled={pending} onClick={() => save(true)}>
+            {pending ? "Saving…" : "Save and review"}
+          </button>
+        </div>
+      }
+    >
+      <form
+        id="uploaded-form"
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(true);
+        }}
+      >
+        {done.thumbUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="uploaded-preview" src={done.thumbUrl} alt="" />
+        ) : null}
+        <div className="note" style={{ margin: 0 }}>
+          {done.file.name} · {fmtBytes(done.file.size)}
+          {done.meta?.durationSec ? ` · ${fmtTime(done.meta.durationSec)}` : ""}
+        </div>
+        {done.meta && !done.meta.playable && (
+          <div className="banner warn">This browser can&apos;t play this file, so others may not either. Export as MP4 (H.264) if you can.</div>
+        )}
+        <div className="field">
+          <label className="label" htmlFor="up-title">Title</label>
+          <input id="up-title" className="input" autoFocus value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="up-idea">Idea</label>
+          <select id="up-idea" className="select" value={ideaId} onChange={(e) => setIdeaId(e.target.value)}>
+            <option value="">Not linked to an idea</option>
+            {ideas.map((i) => (
+              <option key={i.id} value={i.id}>{i.title}</option>
+            ))}
+          </select>
+          <span className="note">Optional. You can link or unlink it later.</span>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
 export function EditsView({
   clientId,
   clientName,
@@ -75,16 +224,109 @@ export function EditsView({
   storageOn: boolean;
 }) {
   const { openDrawer } = useShell();
+  const toast = useToast();
+  const router = useRouter();
   const [status, setStatus] = useState<EditStatus | "all">("all");
   const [link, setLink] = useState<"all" | "linked" | "unlinked">("all");
-  const [upload, setUpload] = useState(false);
+  const [job, setJob] = useState<Job | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
+  const [drag, setDrag] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const abort = useRef<AbortController | null>(null);
+  const dragDepth = useRef(0);
   const shown = edits.filter(
     (e) => (status === "all" || e.status === status) && (link === "all" || (link === "linked" ? e.idea : !e.idea)),
   );
   const count = (s: EditStatus) => edits.filter((e) => e.status === s).length;
+  const canUpload = storageOn && !job;
+
+  // Leaving the page cancels an upload in progress (and cleans up the half-made version).
+  useEffect(() => () => abort.current?.abort(), []);
+
+  // Warn before closing the tab mid-upload.
+  useEffect(() => {
+    if (!job) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [job]);
+
+  const begin = async (file: File | undefined) => {
+    if (!file || !canUpload) return;
+    if (!file.type.startsWith("video/")) return toast("Choose a video file (MP4 works best)", "error");
+    const ctl = new AbortController();
+    abort.current = ctl;
+    const startedAt = Date.now();
+    setJob({ file, meta: null, thumbUrl: null, phase: "reading", progress: 0, startedAt });
+    const meta = await readMeta(file);
+    const thumbUrl = meta.thumb ? URL.createObjectURL(meta.thumb) : null;
+    setJob((j) => j && { ...j, meta, thumbUrl });
+    const title = baseName(file);
+    try {
+      const t = await uploadVideo({
+        clientId,
+        file,
+        meta,
+        title,
+        ideaId: null,
+        signal: ctl.signal,
+        onPhase: (phase) => setJob((j) => j && { ...j, phase, startedAt: phase === "uploading" ? Date.now() : j.startedAt }),
+        onProgress: (progress) => setJob((j) => j && { ...j, progress }),
+      });
+      setDone({ editId: t.editId, number: t.number, title, thumbUrl, file, meta });
+      router.refresh();
+    } catch (e) {
+      if (thumbUrl) URL.revokeObjectURL(thumbUrl);
+      toast(isAbort(e) ? "Upload cancelled" : e instanceof Error ? e.message : "Upload failed", isAbort(e) ? "info" : "error");
+    } finally {
+      setJob(null);
+      abort.current = null;
+    }
+  };
+
+  const closeDone = () => {
+    if (done?.thumbUrl) URL.revokeObjectURL(done.thumbUrl);
+    setDone(null);
+  };
+
+  // Drop a video anywhere on the page.
+  const dropProps = storageOn
+    ? {
+        onDragEnter: (e: React.DragEvent) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          dragDepth.current += 1;
+          setDrag(true);
+        },
+        onDragLeave: () => {
+          dragDepth.current = Math.max(0, dragDepth.current - 1);
+          if (!dragDepth.current) setDrag(false);
+        },
+        onDragOver: (e: React.DragEvent) => {
+          if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+        },
+        onDrop: (e: React.DragEvent) => {
+          e.preventDefault();
+          dragDepth.current = 0;
+          setDrag(false);
+          begin(e.dataTransfer.files?.[0]);
+        },
+      }
+    : {};
 
   return (
-    <>
+    <div {...dropProps} style={{ display: "contents" }}>
+      <input
+        ref={input}
+        type="file"
+        accept="video/*"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          begin(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
       <header className="header">
         <div className="header-row">
           <button type="button" className="icon-btn alt only-mobile" onClick={openDrawer} aria-label="Open menu">
@@ -94,7 +336,7 @@ export function EditsView({
             <h1>Edits &amp; Approvals</h1>
             <div className="sub">{clientName} · videos, versions and review</div>
           </div>
-          <button type="button" className="btn btn-primary" disabled={!storageOn} onClick={() => setUpload(true)}>
+          <button type="button" className="btn btn-primary" disabled={!canUpload} onClick={() => input.current?.click()}>
             <Icon name="plus" /> <span className="only-desktop">Upload edit</span><span className="only-mobile">Upload</span>
           </button>
         </div>
@@ -117,6 +359,34 @@ export function EditsView({
             REGION) to the web service to turn on uploads.
           </div>
         )}
+        {job ? (
+          <UploadProgress job={job} onCancel={() => abort.current?.abort()} />
+        ) : (
+          storageOn && (
+            <button
+              type="button"
+              className={`upload-drop${edits.length ? " compact" : ""}${drag ? " drag" : ""}`}
+              onClick={() => input.current?.click()}
+            >
+              <span className="drop-icon">
+                <Icon name="up" size={edits.length ? 14 : 18} />
+              </span>
+              {edits.length ? (
+                <span>
+                  <strong className="only-desktop">Drop a video here</strong>{" "}
+                  <span className="note only-desktop">or click to choose · MP4 (H.264) up to 4 GB</span>
+                  <strong className="only-mobile">Tap to upload a video</strong>
+                </span>
+              ) : (
+                <>
+                  <strong className="only-desktop">Drop a video here, or click to choose</strong>
+                  <strong className="only-mobile">Tap to upload a video</strong>
+                  <span className="note">MP4 (H.264) plays everywhere. Up to 4 GB. You&apos;ll name it and link an idea after it uploads.</span>
+                </>
+              )}
+            </button>
+          )
+        )}
         {edits.length > 0 && (
           <div className="chips" role="group" aria-label="Filter by idea">
             {(
@@ -133,16 +403,15 @@ export function EditsView({
           </div>
         )}
         {edits.length === 0 ? (
-          <div className="card empty">
-            No edits yet. Upload a cut to review it with the team: comment at exact moments, add new versions and approve.
-          </div>
+          !storageOn && <div className="card empty">No edits yet.</div>
         ) : shown.length === 0 ? (
           <div className="card empty">Nothing matches this filter.</div>
         ) : (
           <EditCards clientId={clientId} edits={shown} />
         )}
       </div>
-      {upload && <UploadSheet clientId={clientId} ideas={ideas} onClose={() => setUpload(false)} />}
-    </>
+      {drag && <div className="drop-overlay">Drop to upload</div>}
+      {done && <UploadedDialog clientId={clientId} done={done} ideas={ideas} onClose={closeDone} />}
+    </div>
   );
 }

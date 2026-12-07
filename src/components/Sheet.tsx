@@ -10,6 +10,7 @@ export function Sheet({
   footer,
   labelledBy,
   wide,
+  center,
 }: {
   title: string;
   onClose: () => void;
@@ -17,6 +18,8 @@ export function Sheet({
   footer?: React.ReactNode;
   labelledBy?: string;
   wide?: boolean;
+  /** Centred popup on desktop (still a bottom sheet on phones). */
+  center?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -38,7 +41,7 @@ export function Sheet({
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
-      <div className={`sheet${wide ? " wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={id} ref={ref}>
+      <div className={`sheet${wide ? " wide" : ""}${center ? " center" : ""}`} role="dialog" aria-modal="true" aria-labelledby={id} ref={ref}>
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h2 id={id}>{title}</h2>
