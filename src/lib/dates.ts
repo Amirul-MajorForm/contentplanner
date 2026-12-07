@@ -66,3 +66,15 @@ export function fromDateInput(s: string | null | undefined) {
   if (!m) return null;
   return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12 - 8, 0, 0));
 }
+
+const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "numeric", minute: "2-digit", hour12: true });
+const yearFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric" });
+
+/** "Mon 7 Dec 2026, 3:42 pm" style stamp; the year only when it isn't this year. */
+export function fmtStamp(d: D) {
+  const x = toDate(d);
+  if (!x) return "—";
+  const year = yearFmt.format(x);
+  const day = fmtDay(x) + (year !== yearFmt.format(new Date()) ? ` ${year}` : "");
+  return `${day}, ${timeFmt.format(x).replace(/\s?(am|pm)$/i, (m) => " " + m.trim().toLowerCase())}`;
+}

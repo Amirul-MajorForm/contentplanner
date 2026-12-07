@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import type { Role } from "@prisma/client";
 import { inviteUser, newLink, updateAccess } from "@/app/people-actions";
 import { fmtAge, fmtDay } from "@/lib/dates";
+import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import { PageHeader } from "./PageHeader";
 import { Sheet } from "./Sheet";
@@ -20,6 +21,8 @@ export type Person = {
   status: "active" | "invited" | "off";
   inviteExpiresAt: string | null;
   lastLoginAt: string | null;
+  avatarColor: string | null;
+  avatarIcon: string | null;
 };
 type Brand = { id: string; name: string };
 
@@ -123,7 +126,7 @@ function PeopleGroup({
       <div className="card people-list">
         {people.map((p) => (
           <div key={p.id} className={`person ${p.status === "off" ? "off" : ""}`}>
-            <span className="avatar" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>
+            <Avatar user={p} size={32} />
             <div className="person-main">
               <div className="person-name">
                 {p.name}

@@ -86,7 +86,7 @@ export async function getEditForReview(editId: string, versionNumber?: number, f
   const comments = await db.editComment.findMany({
     where: { versionId: v.id, ...(forClient ? { internal: false } : {}) },
     orderBy: [{ createdAt: "asc" }],
-    include: { user: { select: { id: true, name: true } }, resolvedBy: { select: { name: true } } },
+    include: { user: { select: { id: true, name: true, avatarColor: true, avatarIcon: true } }, resolvedBy: { select: { name: true } } },
   });
   return {
     id: edit.id,

@@ -9,9 +9,19 @@ import { ToastProvider } from "./Toast";
 import { QuickCapture } from "./QuickCapture";
 import { AddClientSheet } from "./AddClientSheet";
 import { signOutAction } from "@/app/auth-actions";
+import { Avatar } from "./Avatar";
+import { ProfileSheet } from "./ProfileSheet";
 
 export type ShellClient = { id: string; name: string; accent: Accent };
-export type ShellUser = { id: string; name: string; email: string; isTeam: boolean; isAdmin: boolean };
+export type ShellUser = {
+  id: string;
+  name: string;
+  email: string;
+  avatarColor: string | null;
+  avatarIcon: string | null;
+  isTeam: boolean;
+  isAdmin: boolean;
+};
 
 type ShellCtx = {
   client: ShellClient;
@@ -58,6 +68,7 @@ export function Shell({
   const router = useRouter();
   const [drawer, setDrawer] = useState(false);
   const [capture, setCapture] = useState(false);
+  const [profile, setProfile] = useState(false);
   const [addClient, setAddClient] = useState(false);
   const { theme, toggle } = useTheme();
 
@@ -211,9 +222,22 @@ export function Shell({
               <form action={signOutAction}>
                 <button type="submit" className="nav-item" title={user.email}>
                   <Icon name="logout" />
-                  Sign out <span style={{ marginLeft: "auto", fontSize: 12 }}>{user.name.split(" ")[0]}</span>
+                  Sign out
                 </button>
               </form>
+              <button
+                type="button"
+                className="nav-item sb-me"
+                title="Change your name, colour and icon"
+                onClick={() => {
+                  setDrawer(false);
+                  setProfile(true);
+                }}
+              >
+                <Avatar user={user} size={24} />
+                <span className="sb-me-name">{user.name}</span>
+                <Icon name="pencil" size={14} />
+              </button>
             </div>
           </aside>
 
@@ -232,6 +256,7 @@ export function Shell({
 
           {capture && user.isTeam && <QuickCapture onClose={() => setCapture(false)} />}
           {addClient && <AddClientSheet onClose={() => setAddClient(false)} />}
+          {profile && <ProfileSheet user={user} onClose={() => setProfile(false)} />}
         </div>
       </ToastProvider>
     </Ctx.Provider>

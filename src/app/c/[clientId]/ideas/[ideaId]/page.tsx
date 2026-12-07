@@ -58,7 +58,7 @@ export default async function IdeaPage({
       body: c.body,
       internal: c.internal,
       createdAt: c.createdAt.toISOString(),
-      user: { id: c.user.id, name: c.user.name, isClient: c.user.role === "client" },
+      user: { id: c.user.id, name: c.user.name, avatarColor: c.user.avatarColor, avatarIcon: c.user.avatarIcon, isClient: c.user.role === "client" },
     })),
   };
   const tab = sp.tab === "shots" || sp.tab === "cuts" ? sp.tab : "brief";

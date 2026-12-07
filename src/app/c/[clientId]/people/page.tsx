@@ -13,7 +13,7 @@ export default async function PeoplePage({ params }: { params: Promise<{ clientI
       where: { NOT: { email: { endsWith: "@team.local" } } },
       orderBy: [{ name: "asc" }],
       select: {
-        id: true, name: true, email: true, role: true, clientId: true, disabled: true,
+        id: true, name: true, email: true, role: true, clientId: true, disabled: true, avatarColor: true, avatarIcon: true,
         passwordHash: true, inviteExpiresAt: true, lastLoginAt: true,
       },
     }),

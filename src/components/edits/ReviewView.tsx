@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import type { EditStatus } from "@prisma/client";
 import { addComment, deleteComment, deleteEdit, setCommentResolved, setEditStatus, updateEdit } from "@/app/edit-actions";
 import { EDIT_STATUSES, EDIT_STATUS_LABEL, EDIT_STATUS_TONE, fmtBytes, fmtTime } from "@/lib/constants";
-import { fmtAge, fmtDay } from "@/lib/dates";
+import { fmtAge, fmtDay, fmtStamp } from "@/lib/dates";
+import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
 import { Sheet } from "../Sheet";
 import { useRun } from "../strategy/common";
@@ -25,7 +26,7 @@ type Comment = {
   resolved: boolean;
   resolvedBy: string | null;
   createdAt: Date;
-  user: { id: string; name: string } | null;
+  user: { id: string; name: string; avatarColor: string | null; avatarIcon: string | null } | null;
 };
 
 export type ReviewProps = {
@@ -814,11 +815,11 @@ function CommentBody({ c, meId, onSeek }: { c: Comment; meId: string; onSeek?: (
   const name = c.user?.name ?? "Someone";
   return (
     <div className="cmt">
-      <span className="avatar" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
+      <Avatar user={c.user ?? { id: "", name }} />
       <div style={{ minWidth: 0, flex: 1 }}>
         <div className="cmt-head">
           <strong>{name}</strong>
-          <span className="note">{fmtAge(c.createdAt)}</span>
+          <time className="note" dateTime={new Date(c.createdAt).toISOString()} title={fmtAge(c.createdAt)}>{fmtStamp(c.createdAt)}</time>
           {c.user?.id === meId && (
             <button type="button" className="btn-link cmt-del" disabled={del.pending} onClick={() => del.run(() => deleteComment(c.id))} aria-label="Delete comment">
               <Icon name="trash" size={14} />

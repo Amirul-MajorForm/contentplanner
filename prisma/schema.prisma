@@ -65,6 +65,9 @@ model User {
   name      String
   email     String   @unique
   avatarUrl String?
+  /// Profile colour (hex from AVATAR_COLORS) and optional emoji; null = defaults.
+  avatarColor String?
+  avatarIcon  String?
   role      Role     @default(member)
   createdAt DateTime @default(now())
   /// scrypt hash; null until the person accepts their invite.

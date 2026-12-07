@@ -64,7 +64,7 @@ export async function getIdea(id: string, forClient = false) {
       comments: {
         where: forClient ? { internal: false } : {},
         orderBy: { createdAt: "asc" },
-        include: { user: { select: { id: true, name: true, role: true } } },
+        include: { user: { select: { id: true, name: true, role: true, avatarColor: true, avatarIcon: true } } },
       },
       clientDecidedBy: { select: { name: true } },
       owner: { select: { id: true, name: true } },

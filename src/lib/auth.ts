@@ -77,6 +77,8 @@ export type SessionUser = {
   id: string;
   name: string;
   email: string;
+  avatarColor: string | null;
+  avatarIcon: string | null;
   role: Role;
   /** Client logins only: their brand. */
   clientId: string | null;
@@ -103,6 +105,8 @@ export async function currentUser(): Promise<SessionUser | null> {
     id: u.id,
     name: u.name,
     email: u.email,
+    avatarColor: u.avatarColor,
+    avatarIcon: u.avatarIcon,
     role: u.role,
     clientId: u.role === "client" ? u.clientId : null,
     isTeam: u.role !== "client",

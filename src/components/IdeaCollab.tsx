@@ -3,7 +3,8 @@
 import { useOptimistic, useState } from "react";
 import { addIdeaComment, decideIdea, deleteIdeaComment, setIdeaShared } from "@/app/idea-actions";
 import { DASH, FORMAT_LABEL, platformsText } from "@/lib/constants";
-import { fmtAge, fmtDay } from "@/lib/dates";
+import { fmtAge, fmtDay, fmtStamp } from "@/lib/dates";
+import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import { useRun } from "./strategy/common";
 import type { DetailIdea } from "./IdeaDetailView";
@@ -13,7 +14,7 @@ export type IdeaComment = {
   body: string;
   internal: boolean;
   createdAt: string;
-  user: { id: string; name: string; isClient: boolean };
+  user: { id: string; name: string; avatarColor: string | null; avatarIcon: string | null; isClient: boolean };
 };
 
 const decided = (idea: DetailIdea) =>
@@ -176,13 +177,13 @@ export function IdeaComments({ ideaId, comments, viewer, shared }: { ideaId: str
         {comments.length === 0 && <div className="note" style={{ padding: "4px 0 8px" }}>No comments yet.</div>}
         {comments.map((c) => (
           <div key={c.id} className={`icmt ${c.internal ? "internal" : ""}`}>
-            <span className={`avatar ${c.user.isClient ? "client" : ""}`} aria-hidden="true">{c.user.name.slice(0, 1).toUpperCase()}</span>
+            <Avatar user={c.user} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="cmt-head">
                 <strong>{c.user.name}</strong>
                 {c.user.isClient && viewer.isTeam && <span className="pill pill-scheduled" style={{ fontSize: 10.5 }}>Client</span>}
                 {c.internal && <span className="internal-tag" style={{ margin: 0 }}>Team only</span>}
-                <span className="note">{fmtAge(c.createdAt)}</span>
+                <time className="note" dateTime={c.createdAt} title={fmtAge(c.createdAt)}>{fmtStamp(c.createdAt)}</time>
                 {c.user.id === viewer.id && (
                   <button type="button" className="btn-link cmt-del" disabled={del.pending} onClick={() => del.run(() => deleteIdeaComment(c.id))} aria-label="Delete comment">
                     <Icon name="trash" size={14} />
