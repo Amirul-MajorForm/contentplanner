@@ -14,6 +14,7 @@ import { useRun } from "../strategy/common";
 import { useToast } from "../Toast";
 import type { Shape } from "@/lib/shapes";
 import { frameAt, saveThumbnail } from "./upload";
+import { VideoOverview, type Overview } from "./VideoOverview";
 import { UploadSheet } from "./UploadSheet";
 
 type Comment = {
@@ -41,6 +42,7 @@ export type ReviewProps = {
     status: EditStatus;
     idea: { id: string; title: string } | null;
     sharedWithClient: boolean;
+    overview: Overview;
     approvedVersionId: string | null;
     approvedAt: Date | null;
     approvedBy: string | null;
@@ -242,6 +244,7 @@ export function ReviewView({ clientId, meId, isTeam, ideas, edit }: ReviewProps)
       </header>
 
       <div className="review">
+        <div className="review-main">
         <Player
           videoRef={videoRef}
           src={src.current.url}
@@ -260,6 +263,8 @@ export function ReviewView({ clientId, meId, isTeam, ideas, edit }: ReviewProps)
             document.getElementById(`c-${c.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
           }}
         />
+        <VideoOverview clientId={clientId} editId={edit.id} overview={edit.overview} isTeam={isTeam} onLinkIdea={isTeam ? () => setDetails(true) : undefined} />
+        </div>
         <Comments
           key={v.id}
           versionId={v.id}
@@ -273,7 +278,9 @@ export function ReviewView({ clientId, meId, isTeam, ideas, edit }: ReviewProps)
             if (c.annotation?.length) videoRef.current?.pause();
             seek(c.timeSec ?? 0);
             // Below desktop the player scrolls away; bring it back so the moment (and drawing) is visible.
-            if (window.innerWidth < 1024) document.querySelector(".player")?.scrollIntoView({ block: "start", behavior: "smooth" });
+            const player = document.querySelector(".player");
+            const r = player?.getBoundingClientRect();
+            if (r && (r.top < 0 || r.bottom > window.innerHeight)) player?.scrollIntoView({ block: "start", behavior: "smooth" });
           }}
           tool={tool}
           setTool={(t) => {

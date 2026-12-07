@@ -409,6 +409,10 @@ model Edit {
   createdById       String?
   /// Visible to the client's logins (on by default: edits are uploaded for review).
   sharedWithClient  Boolean    @default(true)
+  /// Delivery details shown in the video's overview.
+  finalDriveUrl     String?
+  caption           String?
+  script            String?
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 

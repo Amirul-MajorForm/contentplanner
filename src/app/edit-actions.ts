@@ -166,6 +166,16 @@ const UpdateZ = z.object({
   title: z.string().trim().min(1, "Give the edit a title").max(200).optional(),
   ideaId: z.string().nullable().optional(),
   sharedWithClient: z.boolean().optional(),
+  finalDriveUrl: z
+    .string()
+    .trim()
+    .max(2000)
+    .refine((u) => u === "" || /^https?:\/\/\S+$/i.test(u), "Paste the full link, starting with https://")
+    .transform((u) => u || null)
+    .nullable()
+    .optional(),
+  caption: z.string().trim().max(5000, "Keep the caption under 5,000 characters").transform((t) => t || null).nullable().optional(),
+  script: z.string().trim().max(30000, "That script is too long").transform((t) => t || null).nullable().optional(),
 });
 
 export async function updateEdit(editId: string, input: z.input<typeof UpdateZ>): Promise<ActionResult> {

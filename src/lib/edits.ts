@@ -69,7 +69,13 @@ export async function getEditForReview(editId: string, versionNumber?: number, f
   const edit = await db.edit.findUnique({
     where: { id: editId },
     include: {
-      idea: { select: { id: true, title: true, sharedWithClient: true } },
+      idea: {
+        select: {
+          id: true, title: true, sharedWithClient: true, stage: true, format: true, platforms: true,
+          hook: true, keyMessage: true, cta: true, postDate: true, shootDate: true, shootLocation: true,
+          shots: { orderBy: { position: "asc" }, select: { id: true, title: true, shotType: true, done: true } },
+        },
+      },
       approvedBy: { select: { name: true } },
       versions: {
         where: { uploaded: true },
@@ -95,6 +101,28 @@ export async function getEditForReview(editId: string, versionNumber?: number, f
     status: edit.status,
     idea: edit.idea && (!forClient || edit.idea.sharedWithClient) ? { id: edit.idea.id, title: edit.idea.title } : null,
     sharedWithClient: edit.sharedWithClient,
+    overview: {
+      idea:
+        edit.idea && (!forClient || edit.idea.sharedWithClient)
+          ? {
+              id: edit.idea.id,
+              title: edit.idea.title,
+              stage: edit.idea.stage,
+              format: edit.idea.format,
+              platforms: edit.idea.platforms,
+              hook: edit.idea.hook,
+              keyMessage: edit.idea.keyMessage,
+              cta: edit.idea.cta,
+              postDate: edit.idea.postDate,
+              shootDate: edit.idea.shootDate,
+              shootLocation: edit.idea.shootLocation,
+              shots: edit.idea.shots,
+            }
+          : null,
+      finalDriveUrl: edit.finalDriveUrl,
+      caption: edit.caption,
+      script: edit.script,
+    },
     approvedVersionId: edit.approvedVersionId,
     approvedAt: edit.approvedAt,
     approvedBy: edit.approvedBy?.name ?? null,
