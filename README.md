@@ -22,13 +22,13 @@ Needs Node 20.9+ and a Postgres database.
 npm install
 cp .env.example .env        # then fill in AUTH_SECRET (npx auth secret)
 npx prisma migrate dev      # creates tables
-npm run db:seed             # starting client list, no ideas (skipped if clients exist)
+npm run db:seed             # client list, no ideas (adds only missing clients)
 npm run dev
 ```
 
 Open http://localhost:3000. With `AUTH_GOOGLE_ID` empty the app runs in **open preview mode** (no sign-in).
 
-Edit the starting client list in `prisma/seed.ts`.
+Add or edit clients in `prisma/seed.ts`; new names are added on the next deploy.
 
 Useful scripts: `npm run lint` (type-check), `npm run build`, `npx prisma studio` (browse the database).
 
@@ -68,7 +68,7 @@ The first real person to sign in becomes `admin`; everyone after is `member`.
 1. Create a Railway project and add the **Postgres** template.
 2. Add a service from this GitHub repo (`web`). Railway picks up `railway.json`:
    - build: `npm run build` (runs `prisma generate` + `next build`)
-   - start: `npm start` (runs `prisma migrate deploy`, adds the starting clients only if there are none, then `next start`)
+   - start: `npm start` (runs `prisma migrate deploy`, adds any client from `prisma/seed.ts` that is missing, then `next start`)
    - health check: `/api/health` (checks the database)
 3. On the `web` service, set `DATABASE_URL=${{Postgres.DATABASE_URL}}`. That's enough for open preview mode. To require sign-in later, add `AUTH_SECRET`, `AUTH_TRUST_HOST=true`, `APP_URL`, `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`.
 4. Generate a Railway domain (Settings → Networking) and put it in `APP_URL` (with Google: also add its callback URL to the OAuth client).
@@ -79,7 +79,7 @@ The first real person to sign in becomes `admin`; everyone after is `member`.
 
 ```
 prisma/schema.prisma       data model (includes Shot, Vote, Comment, Activity; Edit, EditVersion, EditComment for reviews)
-prisma/seed.ts             starting client list, runs only when there are no clients
+prisma/seed.ts             client list, adds any that are missing on every start
 src/app/globals.css        DESIGN.md tokens, accent themes, components
 src/app/actions.ts         server actions (create idea, stage, inline edits, reference links)
 src/app/c/[clientId]/      client-scoped pages: ideas list, idea detail, shoots, strategy, edits

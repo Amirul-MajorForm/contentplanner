@@ -1,6 +1,7 @@
 /**
- * Seeds the starting client list (no ideas).
- * Safe to run on every deploy: it does nothing if any client already exists.
+ * Makes sure every client below exists (no ideas).
+ * Safe to run on every deploy: it only adds names that are missing (archived ones count as present),
+ * so adding a client is a one-line change here.
  */
 import { PrismaClient } from "@prisma/client";
 
@@ -10,16 +11,14 @@ const CLIENTS = [
   { name: "Oatside SG", accent: "blue" as const },
   { name: "Yoga Movement", accent: "green" as const },
   { name: "MajorForm", accent: "plum" as const },
+  { name: "Little Farms", accent: "blue" as const },
 ];
 
 async function main() {
-  const existing = await db.client.count();
-  if (existing > 0) {
-    console.log(`Seed skipped: ${existing} client(s) already exist.`);
-    return;
-  }
-  for (const c of CLIENTS) await db.client.create({ data: c });
-  console.log(`Seeded ${CLIENTS.length} clients.`);
+  const existing = new Set((await db.client.findMany({ select: { name: true } })).map((c) => c.name.toLowerCase()));
+  const missing = CLIENTS.filter((c) => !existing.has(c.name.toLowerCase()));
+  for (const c of missing) await db.client.create({ data: c });
+  console.log(missing.length ? `Added clients: ${missing.map((c) => c.name).join(", ")}` : "Seed: all clients present.");
 }
 
 main()
