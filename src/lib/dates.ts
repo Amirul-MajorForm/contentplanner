@@ -78,3 +78,11 @@ export function fmtStamp(d: D) {
   const day = fmtDay(x) + (year !== yearFmt.format(new Date()) ? ` ${year}` : "");
   return `${day}, ${timeFmt.format(x).replace(/\s?(am|pm)$/i, (m) => " " + m.trim().toLowerCase())}`;
 }
+
+const hourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "numeric", hourCycle: "h23" });
+
+/** "Good morning" / "Good afternoon" / "Good evening", in Singapore time. */
+export function greeting(d: Date = new Date()) {
+  const h = Number(hourFmt.format(d));
+  return h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 18 ? "Good afternoon" : "Good evening";
+}

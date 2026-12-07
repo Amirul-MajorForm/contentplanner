@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Format, Stage } from "@prisma/client";
 import { Icon } from "./Icon";
+import { Greeting } from "./Greeting";
 import { useShell } from "./Shell";
 import type { IdeaListItem } from "@/lib/ideas";
 import { DASH, FORMATS, FORMAT_LABEL, STAGES, platformsText } from "@/lib/constants";
@@ -151,9 +152,11 @@ export function IdeasView({ ideas, initialStage, initialFormat, initialQuery }: 
               <span className="only-desktop">Ideas</span>
             </h1>
             <div className="sub">
-              <span className="only-mobile">Content planner · {monthName()}</span>
+              <span className="only-mobile">
+                <Greeting /> · {monthName()}
+              </span>
               <span className="only-desktop">
-                {client.name} · {monthName()} · {plural(total, "idea")}
+                <Greeting /> · {client.name} · {monthName()} · {plural(total, "idea")}
               </span>
             </div>
           </div>

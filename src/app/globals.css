@@ -128,9 +128,6 @@ a { color: inherit; text-decoration: none; }
 .muted { color: var(--text-muted); }
 .secondary { color: var(--text-secondary); }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; animation: none !important; }
-}
 
 /* ==========================================================================
    Shell
@@ -403,21 +400,19 @@ button.pill { border: 0; gap: 4px; min-height: 26px; }
    Sheets and drawers
    ========================================================================== */
 .sheet-backdrop {
-  position: fixed; inset: 0; z-index: 70; background: rgba(8, 13, 26, 0.45);
-  animation: fade-in 0.2s ease;
+  position: fixed; inset: 0; z-index: 70; background: rgba(8, 13, 26, 0.4);
 }
 .sheet {
   position: fixed; z-index: 71; background: var(--surface); display: flex; flex-direction: column;
   left: 0; right: 0; bottom: 0; max-height: 92dvh;
   border-radius: var(--r-card) var(--r-card) 0 0; box-shadow: var(--shadow-dialog);
-  animation: slide-up 0.2s ease;
   padding-bottom: env(safe-area-inset-bottom);
 }
 .sheet-grip { width: 36px; height: 4px; border-radius: 4px; background: var(--border-strong); margin: 8px auto 0; }
 @media (min-width: 768px) {
   .sheet {
     left: auto; top: 0; bottom: 0; right: 0; width: 400px; max-height: none;
-    border-radius: 0; box-shadow: var(--shadow-drawer); animation: slide-left 0.2s ease;
+    border-radius: 0; box-shadow: var(--shadow-drawer);
   }
   .sheet-grip { display: none; }
 }
@@ -426,8 +421,7 @@ button.pill { border: 0; gap: 4px; min-height: 26px; }
 .sheet-body { padding: 4px 16px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
 .sheet-foot { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; gap: 10px; }
 @keyframes fade-in { from { opacity: 0; } }
-@keyframes slide-up { from { transform: translateY(100%); } }
-@keyframes slide-left { from { transform: translateX(100%); } }
+@keyframes fade-out { to { opacity: 0; } }
 
 .option-list { display: flex; flex-direction: column; }
 .option {
@@ -483,9 +477,8 @@ button.pill { border: 0; gap: 4px; min-height: 26px; }
 .toast {
   pointer-events: auto; background: var(--surface); color: var(--text-primary); border: 1px solid var(--border);
   border-radius: var(--r-tile); padding: 10px 14px; font-size: 13px; box-shadow: var(--shadow-tooltip);
-  border-left: 4px solid var(--accent); display: flex; gap: 10px; align-items: center; animation: fade-in 0.2s ease;
+  display: flex; gap: 10px; align-items: center;
 }
-.toast.error { border-left-color: var(--bad); }
 
 /* Login */
 .login {
@@ -746,10 +739,8 @@ button.tc:hover { filter: brightness(0.96); text-decoration: underline; }
   .sheet.center {
     top: 50%; bottom: auto; left: 50%; right: auto; width: 460px; max-height: 88dvh;
     transform: translate(-50%, -50%); border-radius: var(--r-card); box-shadow: var(--shadow-dialog);
-    animation: pop-in 0.18s ease;
   }
 }
-@keyframes pop-in { from { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } }
 
 /* Edits page: inline upload */
 .upload-drop {
@@ -856,3 +847,137 @@ fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
 .icon-pick { height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font-size: 20px; cursor: pointer; display: grid; place-items: center; }
 .icon-pick.initials { font-size: 13px; font-weight: 700; color: var(--text-primary); }
 .icon-pick[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+/* ==========================================================================
+   Feel: Apple-style response, springs, materials and type (see
+   .claude/skills/apple-design). Springs are critically damped (damping 1.0)
+   unless a gesture carried momentum.
+   ========================================================================== */
+:root {
+  /* damping 1.0, response 0.35s */
+  --spring: linear(0, 0.07, 0.2135, 0.3705, 0.514, 0.6341, 0.7297, 0.8032, 0.8584, 0.899, 0.9286, 0.9498, 0.9649, 0.9756, 0.9831, 0.9884, 0.992, 0.9945, 0.9962, 0.9974, 1);
+  --spring-dur: 480ms;
+  /* damping 1.0, response 0.25s */
+  --spring-fast: linear(0, 0.069, 0.2109, 0.3667, 0.5096, 0.6296, 0.7255, 0.7995, 0.8552, 0.8964, 0.9265, 0.9481, 0.9636, 0.9746, 0.9824, 0.9878, 0.9916, 0.9942, 0.996, 0.9973, 1);
+  --spring-fast-dur: 340ms;
+  --material: color-mix(in srgb, var(--surface) 70%, transparent);
+  --material-thick: color-mix(in srgb, var(--surface) 80%, transparent);
+  --material-edge: color-mix(in srgb, var(--border) 65%, transparent);
+  --material-blur: blur(20px) saturate(180%);
+}
+html { -webkit-tap-highlight-color: transparent; }
+body { font-optical-sizing: auto; }
+button, a, label, summary, select, [role="button"] { touch-action: manipulation; }
+
+/* Response: things react the moment they are pressed, and settle back on a spring. */
+.btn, .icon-btn, .chip, .seg button, .close-btn, .fab, .nav-item, .bottom-nav a, button.pill,
+.swatch, .icon-pick, .view-tabs button,
+.idea-row, .edit-card, .p-card, .option, .upload-drop {
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s, filter 0.12s,
+    transform var(--spring-fast-dur) var(--spring-fast);
+}
+.btn:active:not(:disabled), .icon-btn:active, .chip:active, .seg button:active, .close-btn:active,
+.nav-item:active:not([aria-disabled="true"]), .bottom-nav a:active, button.pill:active,
+.swatch:active, .icon-pick:active, .view-tabs button:active {
+  transform: scale(0.96); transition: transform 80ms ease-out;
+}
+.fab:active { transform: scale(0.95); transition: transform 80ms ease-out; }
+/* Big surfaces move less than small controls. */
+.idea-row:active, .edit-card:active, .p-card:active, .option:active, .upload-drop:active {
+  transform: scale(0.985); transition: transform 80ms ease-out;
+}
+.btn-primary:active:not(:disabled) { filter: brightness(0.94); }
+.btn-link:active { opacity: 0.6; }
+
+/* Materials: translucent chrome that content scrolls under. */
+.header {
+  background: var(--material-thick);
+  -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur);
+  border-bottom-color: var(--material-edge);
+}
+.bottom-nav {
+  background: var(--material);
+  -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur);
+  border-top-color: var(--material-edge);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 35%, transparent);
+}
+.sheet-backdrop, .scrim { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.sheet { border-top: 1px solid color-mix(in srgb, white 30%, transparent); }
+
+/* Sheets: grab the top to drag a phone sheet down. */
+.sheet-grab { padding-top: 2px; }
+.sheet-grip { margin: 6px auto 0; width: 40px; height: 5px; border-radius: 5px; }
+@media (max-width: 767.98px) {
+  .sheet-grab { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .sheet-grab:active { cursor: grabbing; }
+}
+
+/* Mobile drawer: springs in and out along the same path. */
+@media (max-width: 767.98px) {
+  .sidebar { transition: transform var(--spring-dur) var(--spring); }
+  .scrim { transition: opacity 0.3s ease; }
+}
+
+/* Toasts: materialise (blur + scale), leave the way they came, tap to dismiss. */
+.toast {
+  background: var(--material-thick); color: var(--text-primary);
+  -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur);
+  border: 1px solid var(--material-edge); border-radius: 14px;
+  padding: 9px 14px 9px 9px; font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer;
+  box-shadow: 0 12px 32px rgba(8, 13, 26, 0.16), 0 1px 3px rgba(8, 13, 26, 0.08);
+  animation: toast-in var(--spring-dur) var(--spring) both;
+}
+.toast.leaving { animation: toast-out 0.22s ease-in both; pointer-events: none; }
+.toast-icon { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--good); color: #fff; }
+.toast.error .toast-icon { background: var(--bad); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(14px) scale(0.92); filter: blur(6px); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(14px) scale(0.92); filter: blur(6px); } }
+
+/* Pages ease in instead of popping. */
+/* Opacity only: a transform here would trap the fixed FAB and sheets inside .content. */
+.content { animation: fade-in 0.28s ease-out backwards; }
+
+/* Type: tighter tracking and leading as text grows; body stays at 0. */
+.header-title h1 { letter-spacing: -0.018em; }
+.sheet-head h2, .ic-head, .login-card h1 { letter-spacing: -0.012em; }
+.login-card h1 { letter-spacing: -0.02em; line-height: 1.15; }
+.idea-row .title { letter-spacing: -0.006em; }
+.cmt-text { line-height: 1.5; }
+
+/* Empty states read as an invitation, not an error. */
+.card.empty { text-align: center; padding: 32px 20px; line-height: 1.55; color: var(--text-secondary); text-wrap: balance; }
+
+/* Theme switch eases rather than flashing. */
+html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, fill 0.35s ease !important;
+}
+
+/* Reduced motion: gentle cross-fades instead of movement, no overshoot. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.15s !important; animation-iteration-count: 1 !important; animation-timing-function: ease !important;
+    transition-duration: 0.15s !important; transition-timing-function: ease !important; scroll-behavior: auto !important;
+  }
+  .spinner, .q-progress.indeterminate > div { animation-duration: 1.2s !important; animation-iteration-count: infinite !important; }
+  .btn:active, .icon-btn:active, .chip:active, .seg button:active, .close-btn:active, .nav-item:active, .bottom-nav a:active,
+  button.pill:active, .swatch:active, .icon-pick:active, .fab:active, .idea-row:active, .edit-card:active, .p-card:active,
+  .option:active, .upload-drop:active, .view-tabs button:active { transform: none; }
+  .toast, .content, .sheet, .sheet-backdrop { animation-name: fade-in !important; }
+  .toast.leaving { animation-name: fade-out !important; }
+  .skeleton { animation: none !important; }
+  .sidebar { transition-property: opacity, visibility !important; }
+}
+@media (prefers-reduced-motion: reduce) and (max-width: 767.98px) {
+  .sidebar { transform: none; opacity: 0; visibility: hidden; }
+  .sidebar[data-open="true"] { opacity: 1; visibility: visible; }
+}
+
+/* Reduced transparency and higher contrast: solid surfaces, clear edges. */
+@media (prefers-reduced-transparency: reduce) {
+  .header, .bottom-nav, .toast { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .sheet-backdrop, .scrim { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(8, 13, 26, 0.55); }
+}
+@media (prefers-contrast: more) {
+  .header, .bottom-nav, .toast { background: var(--surface); border-color: var(--border-strong); }
+  .card, .idea-row, .btn { border-color: var(--border-strong); }
+}

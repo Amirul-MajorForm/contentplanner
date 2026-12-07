@@ -46,7 +46,10 @@ function useTheme() {
   }, []);
   const toggle = useCallback(() => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
+    const root = document.documentElement;
+    root.classList.add("theme-anim");
+    root.dataset.theme = next;
+    setTimeout(() => root.classList.remove("theme-anim"), 400);
     document.cookie = `theme=${next}; path=/; max-age=31536000; samesite=lax`;
     setTheme(next);
   }, []);

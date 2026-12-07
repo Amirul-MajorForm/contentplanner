@@ -10,6 +10,7 @@ import { fmtAge } from "@/lib/dates";
 import { Icon } from "../Icon";
 import { Sheet } from "../Sheet";
 import { useShell } from "../Shell";
+import { Greeting } from "../Greeting";
 import { useToast } from "../Toast";
 import { grabFrame, isAbort, readMeta, saveThumbnail, uploadVideo, type Meta } from "./upload";
 
@@ -379,7 +380,9 @@ export function EditsView({
           </button>
           <div className="header-title">
             <h1>Edits &amp; Approvals</h1>
-            <div className="sub">{clientName} · videos, versions and review</div>
+            <div className="sub">
+              {mayUpload ? <>{clientName} · videos, versions and review</> : <><Greeting /> · {clientName} videos to review</>}
+            </div>
           </div>
           {mayUpload && (
             <button type="button" className="btn btn-primary" disabled={!canUpload} onClick={() => input.current?.click()}>
@@ -453,7 +456,7 @@ export function EditsView({
           !mayUpload ? (
             <div className="card empty">No videos to review yet. They&apos;ll appear here when MajorForm shares a cut with you.</div>
           ) : (
-            !storageOn && <div className="card empty">No edits yet.</div>
+            !storageOn && <div className="card empty">No edits yet. Uploads turn on once video storage is connected.</div>
           )
         ) : shown.length === 0 ? (
           <div className="card empty">Nothing matches this filter.</div>

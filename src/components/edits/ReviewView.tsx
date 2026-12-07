@@ -221,7 +221,7 @@ export function ReviewView({ clientId, meId, isTeam, ideas, edit }: ReviewProps)
               type="button"
               className="btn btn-primary"
               disabled={statusRun.pending}
-              onClick={() => statusRun.run(() => setEditStatus(edit.id, "approved", v.id), undefined, `v${v.number} approved`)}
+              onClick={() => statusRun.run(() => setEditStatus(edit.id, "approved", v.id), () => navigator.vibrate?.(10), `v${v.number} approved`)}
             >
               <Icon name="check" /> Approve v{v.number}
             </button>

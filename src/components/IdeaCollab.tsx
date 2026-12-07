@@ -103,7 +103,7 @@ export function DecisionCard({ idea }: { idea: DetailIdea }) {
       ) : (
         <div className="row">
           {idea.clientDecision !== "approved" && (
-            <button type="button" className="btn btn-primary" disabled={run.pending} onClick={() => run.run(() => decideIdea(idea.id, "approved"), undefined, "Approved. Thank you!")}>
+            <button type="button" className="btn btn-primary" disabled={run.pending} onClick={() => run.run(() => decideIdea(idea.id, "approved"), () => navigator.vibrate?.(10), "Approved. Thank you!")}>
               <Icon name="check" /> Approve idea
             </button>
           )}
