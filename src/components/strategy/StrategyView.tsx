@@ -33,6 +33,7 @@ import {
 import { fmtDay } from "@/lib/dates";
 import { EvidenceChips, StrategyHeader, Thinking, useRun } from "./common";
 import { PillarsSection } from "./PillarsSection";
+import { PlatformsSection } from "./PlatformsSection";
 
 export type EvidenceItem = {
   id: string;
@@ -56,6 +57,7 @@ export type StrategyData = {
   pillars: Pillars | null;
   pillarsApprovedAt: Date | null;
   funLevel: number;
+  platforms: string[];
 };
 
 type Props = {
@@ -79,7 +81,8 @@ export function StrategyView(p: Props) {
     evidence: { text: String(p.evidence.length), tone: "" },
     audience: s.audienceApprovedAt ? { text: "Approved", tone: "ok" } : answered >= MIN_ANSWERS ? { text: s.audience ? "Review" : "Ready", tone: "todo" } : { text: "Locked", tone: "" },
     positioning: s.positioningApprovedAt ? { text: "Approved", tone: "ok" } : s.audienceApprovedAt ? { text: s.positioning ? "Needs pick" : "Ready", tone: "todo" } : { text: "Locked", tone: "" },
-    pillars: s.pillarsApprovedAt ? { text: "Approved", tone: "ok" } : s.positioningApprovedAt ? { text: s.pillars ? "Review" : "Ready", tone: "todo" } : { text: "Locked", tone: "" },
+    platforms: !s.positioningApprovedAt ? { text: "Locked", tone: "" } : s.platforms.length ? { text: `${s.platforms.length} chosen`, tone: "ok" } : { text: "Choose", tone: "todo" },
+    pillars: s.pillarsApprovedAt ? { text: "Approved", tone: "ok" } : s.positioningApprovedAt && s.platforms.length ? { text: s.pillars ? "Review" : "Ready", tone: "todo" } : { text: "Locked", tone: "" },
   };
   const base = `/c/${p.clientId}/strategy`;
 
@@ -123,8 +126,20 @@ export function StrategyView(p: Props) {
             {p.section === "evidence" && <EvidenceBank clientId={p.clientId} evidence={p.evidence} />}
             {p.section === "audience" && <AudienceSection {...p} answered={answered} lookup={lookup} />}
             {p.section === "positioning" && <PositioningSection {...p} lookup={lookup} />}
+            {p.section === "platforms" && (
+              <PlatformsSection clientId={p.clientId} platforms={s.platforms} locked={!s.positioningApprovedAt} pillarsApproved={!!s.pillarsApprovedAt} />
+            )}
             {p.section === "pillars" && (
-              <PillarsSection clientId={p.clientId} pillars={p.strategy.pillars} approvedAt={p.strategy.pillarsApprovedAt} locked={!p.strategy.positioningApprovedAt} aiOn={p.aiOn} funLevel={p.strategy.funLevel} />
+              <PillarsSection
+                clientId={p.clientId}
+                pillars={p.strategy.pillars}
+                approvedAt={p.strategy.pillarsApprovedAt}
+                locked={!p.strategy.positioningApprovedAt || (!p.strategy.platforms.length && !p.strategy.pillarsApprovedAt)}
+                lockedReason={!p.strategy.positioningApprovedAt ? "positioning" : "platforms"}
+                aiOn={p.aiOn}
+                funLevel={p.strategy.funLevel}
+                platforms={p.strategy.platforms}
+              />
             )}
           </div>
         </div>

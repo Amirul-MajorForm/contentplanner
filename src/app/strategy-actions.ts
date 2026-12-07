@@ -21,6 +21,8 @@ import {
   ARCHITECT_MODULE,
   FranchiseZ,
   clampFun,
+  PLATFORMS,
+  platformName,
   PillarItemZ,
   PillarsZ,
   PositioningZ,
@@ -258,6 +260,23 @@ const describeItem = (x: PillarItem | FranchiseItem) => {
 };
 const feedbackOf = (x: PillarItem | FranchiseItem) => (x.feedback?.trim() ? ` Team feedback: "${x.feedback.trim()}"` : "");
 
+/** Platforms the content is planned for. Locked once pillars are approved, because pillars are shaped for them. */
+export async function setPlatforms(clientId: string, ids: string[]): Promise<ActionResult> {
+  return run(async () => {
+    await requireTeam();
+    const { s } = await load(clientId);
+    if (!s.positioningApprovedAt) return { ok: false, error: "Approve a positioning first" };
+    if (s.pillarsApprovedAt) return { ok: false, error: "Reopen the pillars to change platforms" };
+    const valid = PLATFORMS.map((x) => x.id).filter((id) => ids.includes(id));
+    await db.strategy.update({ where: { id: s.id }, data: { platforms: valid } });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+const platformsLine = (ids: string[]) =>
+  ids.length ? `\n\nChosen platforms: ${ids.map(platformName).join(", ")}. Fill platformAngles with exactly one entry for each, in that order.` : "";
+
 /** The fun dial for pillars, premises, the critic and craft. Doesn't reopen anything. */
 export async function setFunLevel(clientId: string, level: number): Promise<ActionResult> {
   return run(async () => {
@@ -276,6 +295,7 @@ export async function generatePillars(clientId: string, notes?: string): Promise
     const { clientName, s } = await load(clientId);
     if (!s.positioningApprovedAt) return { ok: false, error: "Approve a positioning first" };
     if (s.pillarsApprovedAt) return { ok: false, error: "Reopen the pillars to change them" };
+    if (!s.platforms.length) return { ok: false, error: "Choose at least one platform first" };
     const prev = s.pillars as Pillars | null;
     const keptP = prev?.pillars.filter((x) => x.status === "keep") ?? [];
     const keptF = prev?.franchises.filter((x) => x.status === "keep") ?? [];
@@ -296,7 +316,7 @@ export async function generatePillars(clientId: string, notes?: string): Promise
       module: ARCHITECT_MODULE,
       fun: s.funLevel,
       context: buildContext(clientName, s, "positioning"),
-      task: `Define ${minP === maxP ? maxP : `${minP} to ${maxP}`} new content pillars mapped to category entry points, the objective mix for the whole set (kept and new), ${maxF ? `up to ${maxF} new series ideas (returned in franchises)` : "no new series ideas (return an empty franchises list)"}, and voice do's and don'ts drawn from the client's real personality.${keepNote}${reviewNote}${notesLine(notes)}`,
+      task: `Define ${minP === maxP ? maxP : `${minP} to ${maxP}`} new content pillars mapped to category entry points, the objective mix for the whole set (kept and new), ${maxF ? `up to ${maxF} new series ideas (returned in franchises)` : "no new series ideas (return an empty franchises list)"}, and voice do's and don'ts drawn from the client's real personality. Shape each pillar and series for the chosen platforms.${platformsLine(s.platforms)}${keepNote}${reviewNote}${notesLine(notes)}`,
       schema: PillarsZ,
       effort: "medium",
     });
@@ -359,7 +379,7 @@ export async function regeneratePillarItem(clientId: string, kind: string, index
       module: ARCHITECT_MODULE,
       fun: s.funLevel,
       context: buildContext(clientName, s, "positioning"),
-      task: `Rewrite this ${label}. Keep what works and fix what the team flagged; it may change substantially if the core is weak. Keep it distinct from the others in the set.\n\nCurrent version:\n${describeItem(item)}\n\nOther ${label}s in the set:\n${siblings}${feedback ? `\n\nTeam feedback on this ${label}:\n<team_notes>${feedback}</team_notes>` : ""}`,
+      task: `Rewrite this ${label}. Keep what works and fix what the team flagged; it may change substantially if the core is weak. Keep it distinct from the others in the set.${k === "pillar" ? platformsLine(s.platforms) : ""}\n\nCurrent version:\n${describeItem(item)}\n\nOther ${label}s in the set:\n${siblings}${feedback ? `\n\nTeam feedback on this ${label}:\n<team_notes>${feedback}</team_notes>` : ""}`,
       schema: k === "pillar" ? PillarItemZ : FranchiseZ,
       effort: "medium",
     });
@@ -401,7 +421,7 @@ export async function addPillarItem(clientId: string, kind: string, notes?: stri
       module: ARCHITECT_MODULE,
       fun: s.funLevel,
       context: buildContext(clientName, s, "positioning"),
-      task: `Suggest one more ${label} that covers ground the current set does not.\n\nCurrent set:\n${list
+      task: `Suggest one more ${label} that covers ground the current set does not.${k === "pillar" ? platformsLine(s.platforms) : ""}\n\nCurrent set:\n${list
         .map((x) => `- ${x.name} (${x.status === "drop" ? "dropped, do not bring back" : x.status === "keep" ? "kept" : "not decided"})${feedbackOf(x)}`)
         .join("\n")}${notesLine(notes)}`,
       schema: k === "pillar" ? PillarItemZ : FranchiseZ,
@@ -462,6 +482,8 @@ export async function approveSection(clientId: string, section: string, choice?:
           positioning: updated.positioning,
           positioningChoice: updated.positioningChoice,
           pillars: updated.pillars,
+          platforms: updated.platforms,
+          funLevel: updated.funLevel,
         }),
       },
     });
@@ -519,7 +541,7 @@ export async function generatePremises(clientId: string, notes?: string): Promis
       module: IDEATE_MODULE,
       fun: s.funLevel,
       context: buildContext(clientName, s, "pillars"),
-      task: `Generate 6 distinct premises spread across the approved pillars and objectives, varying mechanism, structure and format.${
+      task: `Generate 6 distinct premises spread across the approved pillars, objectives and chosen platforms, varying mechanism, structure and format. Pick formats native to the platforms chosen, and write each premise the way it would work there.${
         existing.length
           ? `\n\nThese already exist; do not repeat or lightly reword them:\n${existing.map((p) => `- ${p.title}: ${p.premise}`).join("\n")}`
           : ""

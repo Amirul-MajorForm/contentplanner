@@ -1468,3 +1468,29 @@ body { font-size: 14px; line-height: var(--lh-text); }
 .pl-voice-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
 .pl-voice-mark.do { background: var(--good); }
 .pl-voice-mark.dont { background: var(--bad); }
+
+/* Platforms: multi-select tiles */
+.plat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; max-width: 760px; }
+.plat-tile {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left;
+  padding: 14px 16px; border-radius: var(--r-card); border: 1.5px solid var(--border); background: var(--surface);
+  font: inherit; color: var(--text); cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 100ms ease-out;
+}
+.plat-tile:active:not(:disabled) { transform: scale(0.98); }
+.plat-tile:disabled { cursor: default; opacity: 0.75; }
+.plat-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.plat-tile.on { border-color: var(--accent); background: var(--accent-light); }
+.plat-icon { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: var(--surface-alt); color: var(--text); margin-bottom: 4px; }
+.plat-tile.on .plat-icon { background: linear-gradient(135deg, var(--accent-grad-from), var(--accent-grad-to)); color: #fff; }
+.plat-name { font-weight: 650; font-size: 15px; line-height: var(--lh-snug); }
+.plat-hint { font-size: 12.5px; line-height: var(--lh-text); color: var(--text-secondary); }
+.plat-check { position: absolute; top: 12px; right: 12px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--border); color: #fff; }
+.plat-tile.on .plat-check { background: var(--accent); border-color: var(--accent); }
+.plat-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 760px; }
+@media (max-width: 767.98px) { .plat-grid { grid-template-columns: 1fr 1fr; gap: 8px; } .plat-tile { padding: 12px; } .plat-hint { font-size: 12px; } }
+.pl-plats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-secondary); max-width: 760px; }
+.pl-plat { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; }
+.pl-plats a { color: var(--accent); font-weight: 600; }
+.pl-angles { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: var(--lh-text); }
+.pl-angles b { font-weight: 650; margin-right: 4px; }

@@ -51,6 +51,7 @@ export default async function StrategyPage({
         pillars: s.pillars as Pillars | null,
         pillarsApprovedAt: s.pillarsApprovedAt,
         funLevel: s.funLevel,
+        platforms: s.platforms,
       }}
       evidence={s.evidence.map((e) => ({
         id: e.id,

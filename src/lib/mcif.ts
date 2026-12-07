@@ -31,6 +31,7 @@ export const SECTIONS = [
   { id: "evidence", label: "Evidence bank" },
   { id: "audience", label: "Audience" },
   { id: "positioning", label: "Positioning" },
+  { id: "platforms", label: "Platforms" },
   { id: "pillars", label: "Pillars" },
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];
@@ -141,7 +142,28 @@ export const PillarItemZ = z.object({
   primaryObjective: z.string(),
   entryPoints: z.array(z.string()),
   exampleTopics: z.array(z.string()),
+  platformAngles: z
+    .array(z.object({ platform: z.string().describe("Platform name"), angle: z.string().describe("One sentence on how this pillar plays there") }))
+    .describe("One entry per chosen platform"),
 });
+/** Where the content will run. The brief tells Claude how each platform changes the pillar approach. */
+export const PLATFORMS = [
+  { id: "tiktok", name: "TikTok", hint: "Entertainment first, trends, native-feeling video",
+    brief: "TikTok: discovery through the For You feed, so content must work for strangers in the first second. Native, lo-fi, personality-led video; trends, sounds, POVs, skits, stitches and replies to comments. Entertainment and relatability beat polish; education works when it feels like a friend talking." },
+  { id: "instagram", name: "Instagram", hint: "Reels for reach, carousels to save, a feed that looks considered",
+    brief: "Instagram: Reels for reach, carousels for saves and shares, statics and Stories for the existing community. Slightly more aesthetic and brand-consistent than TikTok; the profile grid is a shop window, so the feed should look considered." },
+  { id: "linkedin", name: "LinkedIn", hint: "Professional audience, opinions, lessons and proof",
+    brief: "LinkedIn: professionals scrolling during the workday. Strong opinions, lessons learnt, behind-the-scenes of the business, results with numbers, founder and team voices. Document carousels and talking-head video do well. Humour still works when it is about work life; avoid consumer-style trends and hard selling." },
+  { id: "youtube", name: "YouTube Shorts", hint: "Searchable, evergreen, binge-able short video",
+    brief: "YouTube Shorts: short vertical video with a longer shelf life and search discovery. Clear, evergreen topics, satisfying payoffs, series people can binge, and titles that match what people search for." },
+  { id: "facebook", name: "Facebook", hint: "Older, local, community audience",
+    brief: "Facebook: older and more local audiences, groups and community. Warm, familiar, shareable content; practical tips, local relevance, nostalgia and stories people pass on to family." },
+  { id: "threads", name: "Threads / X", hint: "Text first, quick takes, conversation",
+    brief: "Threads and X: text-first conversation. Quick takes, hot opinions, observations, threads that teach something in a few posts, and replies that start discussion. Wit and timeliness matter more than production." },
+] as const;
+export type PlatformId = (typeof PLATFORMS)[number]["id"];
+export const platformName = (id: string) => PLATFORMS.find((p) => p.id === id)?.name ?? id;
+
 export const FranchiseZ = z.object({
   name: z.string(),
   premise: z.string(),
@@ -207,7 +229,7 @@ export function funBrief(level: number) {
 }
 
 export const ARCHITECT_MODULE =
-  "Module: Architect (content strategy). Keep subject matter (pillars), audience response (objective), creative psychology (mechanism), narrative structure and format separate. Use the editorial territories Human, Perspective, Practice and Shared as exploration ground, then derive client-specific pillars; do not force four. Objectives: discovery, affinity, authority, memory, intent, conversion, advocacy. No universal percentages. Series ideas (the franchises list) are repeatable content properties with a recurring premise or opening mechanic, not pillars. Give each series a name people would remember and want to follow. Write descriptions so a busy reader gets the point from the first sentence: lead with what the pillar covers in one plain sentence, then the reasoning. Keep each description under 90 words, each entry point to one sentence, and each example topic to a short headline.";
+  "Module: Architect (content strategy). Keep subject matter (pillars), audience response (objective), creative psychology (mechanism), narrative structure and format separate. Use the editorial territories Human, Perspective, Practice and Shared as exploration ground, then derive client-specific pillars; do not force four. Objectives: discovery, affinity, authority, memory, intent, conversion, advocacy. No universal percentages. Series ideas (the franchises list) are repeatable content properties with a recurring premise or opening mechanic, not pillars. Give each series a name people would remember and want to follow. Shape pillars and series for the platforms the team chose: the same subject needs a different angle, format and tone on TikTok than on LinkedIn, and a pillar that only works on one chosen platform should say so. Write descriptions so a busy reader gets the point from the first sentence: lead with what the pillar covers in one plain sentence, then the reasoning. Keep each description under 90 words, each entry point to one sentence, and each example topic to a short headline.";
 
 const PremiseItemZ = z.object({
   title: z.string().describe("Short working title"),

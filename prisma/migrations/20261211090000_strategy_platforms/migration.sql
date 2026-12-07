@@ -1,0 +1,1 @@
+ALTER TABLE "Strategy" ADD COLUMN "platforms" TEXT[] DEFAULT ARRAY[]::TEXT[];

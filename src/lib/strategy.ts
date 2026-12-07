@@ -3,6 +3,7 @@ import { Prisma, type Evidence, type Strategy } from "@prisma/client";
 import { db } from "./db";
 import {
   approvedPillars,
+  PLATFORMS,
   QUESTIONS,
   type Answers,
   type Audience,
@@ -64,6 +65,11 @@ export function buildContext(
   if (pos && s.positioningApprovedAt && s.positioningChoice != null) {
     out.push("\n## Approved positioning");
     out.push(JSON.stringify(pos.alternatives[s.positioningChoice], null, 1));
+  }
+  const chosen = PLATFORMS.filter((x) => s.platforms.includes(x.id));
+  if (chosen.length) {
+    out.push("\n## Platforms the team chose");
+    for (const x of chosen) out.push(`- ${x.brief}`);
   }
   if (upTo === "positioning") return out.join("\n");
 

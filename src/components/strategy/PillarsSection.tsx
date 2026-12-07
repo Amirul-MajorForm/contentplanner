@@ -11,10 +11,11 @@ import {
   reviewPillarItem,
   setFunLevel,
 } from "@/app/strategy-actions";
-import { FUN_LEVELS, pendingReview, type FranchiseItem, type PillarItem, type PillarKind, type Pillars } from "@/lib/mcif";
+import { FUN_LEVELS, pendingReview, platformName, type FranchiseItem, type PillarItem, type PillarKind, type Pillars } from "@/lib/mcif";
 import { Icon } from "../Icon";
 import { Thinking, useRun } from "./common";
 import { Approved } from "./StrategyView";
+import { PlatformGlyph } from "./PlatformsSection";
 
 type Tab = "pillars" | "franchises" | "mix" | "voice";
 
@@ -33,6 +34,8 @@ export function PillarsSection({
   locked,
   aiOn,
   funLevel,
+  lockedReason,
+  platforms,
 }: {
   clientId: string;
   pillars: Pillars | null;
@@ -40,6 +43,8 @@ export function PillarsSection({
   locked: boolean;
   aiOn: boolean;
   funLevel: number;
+  lockedReason: "positioning" | "platforms";
+  platforms: string[];
 }) {
   const [tab, setTab] = useState<Tab>("pillars");
   useEffect(() => {
@@ -80,7 +85,25 @@ export function PillarsSection({
 
       {!locked && <FunDial clientId={clientId} level={funLevel} approved={!!approvedAt} />}
 
-      {locked && !pl && <div className="banner info">Approve a positioning to unlock pillars.</div>}
+      {locked && !pl && (
+        lockedReason === "positioning" ? (
+          <div className="banner info">Approve a positioning to unlock pillars.</div>
+        ) : (
+          <div className="banner info">
+            Choose the platforms first, so pillars are shaped for them.{" "}
+            <Link href={`/c/${clientId}/strategy?s=platforms`} scroll={false} style={{ fontWeight: 600, color: "inherit" }}>Choose platforms</Link>
+          </div>
+        )
+      )}
+      {platforms.length > 0 && (
+        <div className="pl-plats">
+          <span>Planned for</span>
+          {platforms.map((id) => (
+            <span key={id} className="pl-plat"><PlatformGlyph id={id} size={14} />{platformName(id)}</span>
+          ))}
+          {!approvedAt && <Link href={`/c/${clientId}/strategy?s=platforms`} scroll={false}>Change</Link>}
+        </div>
+      )}
       {!locked && !pl && !approvedAt && (
         regen.pending ? (
           <div className="card gen-bar"><Thinking label="Architecting pillars" /></div>
@@ -274,6 +297,16 @@ function ItemCard({
               {rest && <p className="pl-rest">{rest}</p>}
               {isPillar ? (
                 <>
+                  {(item.platformAngles?.length ?? 0) > 0 && (
+                    <section>
+                      <h4>On each platform</h4>
+                      <ul className="pl-angles">
+                        {item.platformAngles.map((a, i) => (
+                          <li key={i}><b>{a.platform}</b> {a.angle}</li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
                   <section>
                     <h4>When people need this</h4>
                     <ul className="pl-list">{item.entryPoints.map((t, i) => <li key={i}>{t}</li>)}</ul>
