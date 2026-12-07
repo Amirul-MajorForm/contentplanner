@@ -7,6 +7,7 @@ import type { Accent } from "@prisma/client";
 import { Icon } from "./Icon";
 import { ToastProvider } from "./Toast";
 import { QuickCapture } from "./QuickCapture";
+import { AddClientSheet } from "./AddClientSheet";
 import { signOutAction } from "@/app/auth-actions";
 
 export type ShellClient = { id: string; name: string; accent: Accent };
@@ -20,6 +21,8 @@ type ShellCtx = {
   openCapture: () => void;
 };
 const Ctx = createContext<ShellCtx | null>(null);
+const ADD_CLIENT = "__add_client__";
+
 export function useShell() {
   const c = useContext(Ctx);
   if (!c) throw new Error("useShell outside Shell");
@@ -55,6 +58,7 @@ export function Shell({
   const router = useRouter();
   const [drawer, setDrawer] = useState(false);
   const [capture, setCapture] = useState(false);
+  const [addClient, setAddClient] = useState(false);
   const { theme, toggle } = useTheme();
 
   useEffect(() => setDrawer(false), [pathname]);
@@ -125,13 +129,21 @@ export function Shell({
                   id="client-switch"
                   className="sb-select"
                   value={client.id}
-                  onChange={(e) => router.push(`/c/${e.target.value}`)}
+                  onChange={(e) => {
+                    if (e.target.value === ADD_CLIENT) {
+                      setDrawer(false);
+                      return setAddClient(true);
+                    }
+                    router.push(`/c/${e.target.value}`);
+                  }}
                 >
                   {clients.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
                   ))}
+                  <option disabled>──────────</option>
+                  <option value={ADD_CLIENT}>+ Add client…</option>
                 </select>
                 <Icon name="down" size={16} />
               </div>
@@ -200,6 +212,7 @@ export function Shell({
           )}
 
           {capture && <QuickCapture onClose={() => setCapture(false)} />}
+          {addClient && <AddClientSheet onClose={() => setAddClient(false)} />}
         </div>
       </ToastProvider>
     </Ctx.Provider>

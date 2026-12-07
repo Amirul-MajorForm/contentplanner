@@ -28,7 +28,7 @@ npm run dev
 
 Open http://localhost:3000. With `AUTH_GOOGLE_ID` empty the app runs in **open preview mode** (no sign-in).
 
-Add or edit clients in `prisma/seed.ts`; new names are added on the next deploy.
+Add clients from the client switcher in the sidebar ("+ Add client…"), or list them in `prisma/seed.ts`, which adds missing names on the next deploy.
 
 Useful scripts: `npm run lint` (type-check), `npm run build`, `npx prisma studio` (browse the database).
 
