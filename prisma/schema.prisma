@@ -110,6 +110,7 @@ model Client {
   strategy Strategy?
   premises Premise[]
   edits    Edit[]
+  carousels Carousel[]
   users    User[]    @relation("ClientUsers")
 }
 
@@ -150,6 +151,7 @@ model Idea {
   activities   Activity[]
   premise      Premise?
   edits        Edit[]
+  carousels    Carousel[]
 
   @@index([clientId, stage])
 }
@@ -484,4 +486,47 @@ model EditComment {
   resolvedBy User?         @relation("EditCommentResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
 
   @@index([versionId, timeSec])
+}
+
+/// Carousel studio: slides built from a brief, optionally tied to an idea.
+model Carousel {
+  id          String   @id @default(cuid())
+  clientId    String
+  ideaId      String?
+  title       String   @default("Untitled carousel")
+  topic       String   @default("")
+  /// Default slide format for new slides (notes, text, headline, post, checklist, quote)
+  format      String   @default("notes")
+  slideCount  Int      @default(7)
+  /// 4:5, 1:1 or 9:16
+  aspect      String   @default("4:5")
+  accent      String   @default("#e11d48")
+  /// { hooks: [{ text, picked }], points: [{ text, picked }] }
+  pointers    Json?
+  /// [{ id, format, title, body, items, photoId }]
+  slides      Json     @default("[]")
+  caption     String   @default("")
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  client Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  idea   Idea?           @relation(fields: [ideaId], references: [id], onDelete: SetNull)
+  photos CarouselPhoto[]
+
+  @@index([clientId, updatedAt])
+}
+
+model CarouselPhoto {
+  id         String   @id @default(cuid())
+  carouselId String
+  key        String
+  width      Int?
+  height     Int?
+  uploaded   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  carousel Carousel @relation(fields: [carouselId], references: [id], onDelete: Cascade)
+
+  @@index([carouselId])
 }

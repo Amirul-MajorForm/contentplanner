@@ -22,6 +22,8 @@ import {
 } from "@/lib/constants";
 import { fmtDay, toDateInput } from "@/lib/dates";
 import { addRef, removeRef, setStage, updateIdeaField, type EditableField } from "@/app/actions";
+import { createCarousel } from "@/app/carousel-actions";
+import { useRouter } from "next/navigation";
 
 export type DetailIdea = {
   id: string;
@@ -51,6 +53,7 @@ export type DetailIdea = {
   clientDecidedAt: string | null;
   clientDecidedBy: string | null;
   comments: IdeaComment[];
+  carousels: { id: string; title: string; count: number }[];
 };
 
 type Tab = "brief" | "shots" | "cuts";
@@ -208,6 +211,7 @@ export function IdeaDetailView({
               </div>
             </div>
 
+            {(idea.format === "carousel" || idea.carousels.length > 0) && <CarouselCard idea={idea} />}
             <div className="card brief-list">
               <BriefText
                 label="Title"
@@ -598,6 +602,40 @@ function References({
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+function CarouselCard({ idea }: { idea: DetailIdea }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pending, start] = useTransition();
+  const build = () =>
+    start(async () => {
+      const r = await createCarousel(idea.clientId, idea.id);
+      if (!r.ok) toast(r.error, "error");
+      else if (r.data) router.push(`/c/${idea.clientId}/carousels/${r.data.id}`);
+    });
+  return (
+    <div className="card card-pad idea-carousels">
+      <div className="idea-carousels-head">
+        <span className="label">Carousel</span>
+        <button type="button" className="btn" onClick={build} disabled={pending}>
+          <Icon name="slides" size={15} /> {pending ? "Opening…" : idea.carousels.length ? "Build another" : "Build carousel"}
+        </button>
+      </div>
+      {idea.carousels.length === 0 ? (
+        <span className="note">Opens the carousel studio with this idea&apos;s hook and key message as the brief.</span>
+      ) : (
+        <ul>
+          {idea.carousels.map((c) => (
+            <li key={c.id}>
+              <Link href={`/c/${idea.clientId}/carousels/${c.id}`}>{c.title}</Link>
+              <span className="note">{c.count} slide{c.count === 1 ? "" : "s"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

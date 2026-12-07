@@ -121,12 +121,14 @@ export function Shell({
     ? "shoots"
     : pathname.startsWith(`${base}/feed`)
     ? "feed"
+    : pathname.startsWith(`${base}/carousels`)
+    ? "carousels"
     : pathname.startsWith(`${base}/edits`)
       ? "edits"
       : pathname.startsWith(`${base}/people`)
         ? "people"
         : "ideas";
-  const onDetail = pathname.includes("/ideas/") || /\/edits\/[^/]+/.test(pathname);
+  const onDetail = pathname.includes("/ideas/") || /\/edits\/[^/]+/.test(pathname) || /\/carousels\/[^/]+/.test(pathname);
 
   // Client logins get their review tabs only.
   const nav = user.isTeam
@@ -136,6 +138,7 @@ export function Shell({
         { id: "calendar", label: "Calendar", icon: "calendar", href: null },
         { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
         { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
+        { id: "carousels", label: "Carousels", icon: "slides", href: `${base}/carousels` },
         { id: "feed", label: "Feed preview", icon: "grid", href: `${base}/feed` },
       ]
     : [

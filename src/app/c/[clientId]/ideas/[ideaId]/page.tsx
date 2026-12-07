@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getIdea, listTeam } from "@/lib/ideas";
+import { db } from "@/lib/db";
 import { listEdits } from "@/lib/edits";
 import { storageMode } from "@/lib/storage";
 import { IdeaDetailView, type DetailIdea } from "@/components/IdeaDetailView";
@@ -53,6 +54,13 @@ export default async function IdeaPage({
     clientDecision: idea.clientDecision,
     clientDecidedAt: idea.clientDecidedAt?.toISOString() ?? null,
     clientDecidedBy: idea.clientDecidedBy?.name ?? null,
+    carousels: user.isTeam
+      ? (await db.carousel.findMany({ where: { ideaId: idea.id }, orderBy: { updatedAt: "desc" }, select: { id: true, title: true, slides: true } })).map((c) => ({
+          id: c.id,
+          title: c.title,
+          count: Array.isArray(c.slides) ? c.slides.length : 0,
+        }))
+      : [],
     comments: idea.comments.map((c) => ({
       id: c.id,
       body: c.body,
