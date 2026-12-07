@@ -9,7 +9,6 @@ import {
   choosePositioning,
   deleteEvidence,
   generateAudience,
-  generatePillars,
   generatePositioning,
   reopenSection,
   saveAnswer,
@@ -33,6 +32,7 @@ import {
 } from "@/lib/mcif";
 import { fmtDay } from "@/lib/dates";
 import { EvidenceChips, StrategyHeader, Thinking, useRun } from "./common";
+import { PillarsSection } from "./PillarsSection";
 
 export type EvidenceItem = {
   id: string;
@@ -122,7 +122,9 @@ export function StrategyView(p: Props) {
             {p.section === "evidence" && <EvidenceBank clientId={p.clientId} evidence={p.evidence} />}
             {p.section === "audience" && <AudienceSection {...p} answered={answered} lookup={lookup} />}
             {p.section === "positioning" && <PositioningSection {...p} lookup={lookup} />}
-            {p.section === "pillars" && <PillarsSection {...p} />}
+            {p.section === "pillars" && (
+              <PillarsSection clientId={p.clientId} pillars={p.strategy.pillars} approvedAt={p.strategy.pillarsApprovedAt} locked={!p.strategy.positioningApprovedAt} aiOn={p.aiOn} />
+            )}
           </div>
         </div>
       </div>
@@ -439,7 +441,7 @@ function useGenerate(fn: (notes: string) => Promise<{ ok: boolean; error?: strin
   return { pending, go: (notes: string) => run(() => fn(notes) as ReturnType<typeof generateAudience>) };
 }
 
-function Approved({ clientId, section, at }: { clientId: string; section: string; at: Date }) {
+export function Approved({ clientId, section, at }: { clientId: string; section: string; at: Date }) {
   const { pending, run } = useRun();
   return (
     <div className="banner ok">
@@ -603,79 +605,3 @@ function PositioningSection(p: Props & { lookup: Record<number, string> }) {
   );
 }
 
-function PillarsSection(p: Props) {
-  const pl = p.strategy.pillars;
-  const approved = p.strategy.pillarsApprovedAt;
-  const gen = useGenerate((n) => generatePillars(p.clientId, n));
-  return (
-    <>
-      <div className="sec-head">
-        <div>
-          <h2>Pillars, objectives and voice</h2>
-          <p>What the client talks about, what each piece should do for the audience, and how it should sound.</p>
-        </div>
-        {pl && !approved && <ApproveButton clientId={p.clientId} section="pillars" label="Approve pillars" />}
-      </div>
-      {approved && (
-        <>
-          <Approved clientId={p.clientId} section="pillars" at={approved} />
-          <Link href={`/c/${p.clientId}/strategy/premises`} className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
-            Go to the premise board
-          </Link>
-        </>
-      )}
-      {!approved &&
-        (gen.pending ? (
-          <div className="card gen-bar"><Thinking label="Architecting pillars" /></div>
-        ) : (
-          <GenerateBar aiOn={p.aiOn} label="pillars" has={!!pl} locked={!p.strategy.positioningApprovedAt} lockedText="Approve a positioning to unlock pillars." onGenerate={gen.go} />
-        ))}
-      {pl && (
-        <>
-          <div className="alt-grid">
-            {pl.pillars.map((x) => (
-              <article key={x.name} className="card gen-card">
-                <span className="label">{x.territory} · {x.primaryObjective}</span>
-                <h3>{x.name}</h3>
-                <p>{x.description}</p>
-                <div className="kv"><span className="label">Entry points</span><div>{x.entryPoints.join(" · ")}</div></div>
-                <div className="kv"><span className="label">Example topics</span><ul>{x.exampleTopics.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
-              </article>
-            ))}
-          </div>
-          <div className="alt-grid">
-            <article className="card gen-card">
-              <h3>Objective mix</h3>
-              <ul style={{ listStyle: "none", padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-                {pl.objectiveMix.map((o) => (
-                  <li key={o.objective}>
-                    <strong style={{ textTransform: "capitalize" }}>{o.objective}</strong>{" "}
-                    <span className={`pill ${o.emphasis === "high" ? "pill-accent" : "pill-ended"}`}>{o.emphasis}</span>
-                    <div className="muted" style={{ fontSize: 13 }}>{o.why}</div>
-                  </li>
-                ))}
-              </ul>
-            </article>
-            <article className="card gen-card">
-              <h3>Franchise ideas</h3>
-              <ul style={{ listStyle: "none", padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-                {pl.franchises.map((f) => (
-                  <li key={f.name}>
-                    <strong>{f.name}</strong>
-                    <div style={{ fontSize: 13 }}>{f.premise}</div>
-                    <div className="muted" style={{ fontSize: 13 }}>{f.mechanic}</div>
-                  </li>
-                ))}
-              </ul>
-            </article>
-            <article className="card gen-card">
-              <h3>Voice</h3>
-              <div className="kv"><span className="label">Do</span><ul>{pl.voice.do.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
-              <div className="kv"><span className="label">Don&apos;t</span><ul>{pl.voice.dont.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
-            </article>
-          </div>
-        </>
-      )}
-    </>
-  );
-}

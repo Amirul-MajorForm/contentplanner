@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma, type Evidence, type Strategy } from "@prisma/client";
 import { db } from "./db";
 import {
+  approvedPillars,
   QUESTIONS,
   type Answers,
   type Audience,
@@ -68,7 +69,7 @@ export function buildContext(
 
   if (s.pillars && s.pillarsApprovedAt) {
     out.push("\n## Approved content pillars, objectives, franchises and voice");
-    out.push(JSON.stringify(s.pillars as Pillars, null, 1));
+    out.push(JSON.stringify(approvedPillars(s.pillars as Pillars), null, 1));
   }
   return out.join("\n");
 }

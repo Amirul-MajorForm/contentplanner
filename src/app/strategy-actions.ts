@@ -18,6 +18,9 @@ import {
   GATES,
   MIN_ANSWERS,
   PASS_SCORE,
+  ARCHITECT_MODULE,
+  FranchiseZ,
+  PillarItemZ,
   PillarsZ,
   PositioningZ,
   PremiseItemOutZ,
@@ -27,7 +30,11 @@ import {
   type Answers,
   type Critique,
   type Craft,
+  type FranchiseItem,
+  type PillarItem,
+  type Pillars,
   type Positioning,
+  pendingReview,
 } from "@/lib/mcif";
 import type { ActionResult } from "./actions";
 
@@ -244,20 +251,149 @@ export async function generatePositioning(clientId: string, notes?: string): Pro
   });
 }
 
+const describeItem = (x: PillarItem | FranchiseItem) => {
+  const { status: _s, feedback: _f, previous: _p, ...rest } = x;
+  return JSON.stringify(rest);
+};
+const feedbackOf = (x: PillarItem | FranchiseItem) => (x.feedback?.trim() ? ` Team feedback: "${x.feedback.trim()}"` : "");
+
+/** Regenerate pillars, objective mix, franchises and voice. Kept pillars and franchises stay as written. */
 export async function generatePillars(clientId: string, notes?: string): Promise<ActionResult> {
   return run(async () => {
     await requireTeam();
     const { clientName, s } = await load(clientId);
     if (!s.positioningApprovedAt) return { ok: false, error: "Approve a positioning first" };
+    if (s.pillarsApprovedAt) return { ok: false, error: "Reopen the pillars to change them" };
+    const prev = s.pillars as Pillars | null;
+    const keptP = prev?.pillars.filter((x) => x.status === "keep") ?? [];
+    const keptF = prev?.franchises.filter((x) => x.status === "keep") ?? [];
+    const others = [...(prev?.pillars ?? []), ...(prev?.franchises ?? [])].filter((x) => x.status !== "keep");
+    const minP = Math.max(0, 3 - keptP.length);
+    const maxP = Math.max(minP, 5 - keptP.length);
+    const maxF = Math.max(0, 3 - keptF.length);
+    const keepNote = keptP.length || keptF.length
+      ? `\n\nThe team has kept these. They stay exactly as written, so do not return them; make anything new distinct from them:\n${[...keptP, ...keptF].map((x) => `- ${describeItem(x)}${feedbackOf(x)}`).join("\n")}`
+      : "";
+    const reviewNote = others.some((x) => x.status === "drop" || x.feedback?.trim())
+      ? `\n\nEarlier suggestions the team reviewed. Do not bring back dropped ones; use the feedback:\n${others
+          .filter((x) => x.status === "drop" || x.feedback?.trim())
+          .map((x) => `- ${x.name} (${x.status === "drop" ? "dropped" : "not decided"}).${feedbackOf(x)}`)
+          .join("\n")}`
+      : "";
     const out = await generate({
-      module:
-        "Module: Architect (content strategy). Keep subject matter (pillars), audience response (objective), creative psychology (mechanism), narrative structure and format separate. Use the editorial territories Human, Perspective, Practice and Shared as exploration ground, then derive client-specific pillars; do not force four. Objectives: discovery, affinity, authority, memory, intent, conversion, advocacy. No universal percentages. Franchises are repeatable content properties with a recurring premise or opening mechanic, not pillars.",
+      module: ARCHITECT_MODULE,
       context: buildContext(clientName, s, "positioning"),
-      task: `Define 3 to 5 content pillars mapped to category entry points, the objective mix for this client now, 1 to 3 franchise ideas, and voice do's and don'ts drawn from the client's real personality.${notesLine(notes)}`,
+      task: `Define ${minP === maxP ? maxP : `${minP} to ${maxP}`} new content pillars mapped to category entry points, the objective mix for the whole set (kept and new), ${maxF ? `up to ${maxF} new franchise ideas` : "no new franchise ideas (return an empty list)"}, and voice do's and don'ts drawn from the client's real personality.${keepNote}${reviewNote}${notesLine(notes)}`,
       schema: PillarsZ,
       effort: "medium",
     });
-    await db.strategy.update({ where: { id: s.id }, data: { pillars: json(out), pillarsApprovedAt: null } });
+    const next: Pillars = {
+      ...out,
+      pillars: [...keptP, ...out.pillars.slice(0, maxP)],
+      franchises: [...keptF, ...out.franchises.slice(0, maxF)],
+    };
+    await db.strategy.update({ where: { id: s.id }, data: { pillars: json(next), pillarsApprovedAt: null } });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+const KindZ = z.enum(["pillar", "franchise"]);
+const ReviewZ = z.object({
+  status: z.enum(["keep", "drop"]).nullable().optional(),
+  feedback: z.string().trim().max(2000).nullable().optional(),
+});
+
+async function loadPillars(clientId: string) {
+  const { clientName, s } = await load(clientId);
+  const pl = s.pillars as Pillars | null;
+  if (!pl) throw new AiError("Generate the pillars first");
+  if (s.pillarsApprovedAt) throw new AiError("Reopen the pillars to change them");
+  return { clientName, s, pl };
+}
+const listOf = (pl: Pillars, kind: "pillar" | "franchise") => (kind === "pillar" ? pl.pillars : pl.franchises) as (PillarItem | FranchiseItem)[];
+
+/** Keep or drop one pillar or franchise, or save feedback on it. */
+export async function reviewPillarItem(clientId: string, kind: string, index: number, patch: z.input<typeof ReviewZ>): Promise<ActionResult> {
+  return run(async () => {
+    await requireTeam();
+    const k = KindZ.parse(kind);
+    const r = ReviewZ.safeParse(patch);
+    if (!r.success) return { ok: false, error: "Check the feedback" };
+    const { s, pl } = await loadPillars(clientId);
+    const list = listOf(pl, k);
+    if (!list[index]) return { ok: false, error: "That item has changed. Refresh and try again." };
+    list[index] = { ...list[index], ...r.data };
+    await db.strategy.update({ where: { id: s.id }, data: { pillars: json(pl) } });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+/** Rewrite one pillar or franchise using its feedback, keeping the old version for undo. */
+export async function regeneratePillarItem(clientId: string, kind: string, index: number, notes?: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireTeam();
+    const k = KindZ.parse(kind);
+    const { clientName, s, pl } = await loadPillars(clientId);
+    const list = listOf(pl, k);
+    const item = list[index];
+    if (!item) return { ok: false, error: "That item has changed. Refresh and try again." };
+    const feedback = notes?.trim() || item.feedback?.trim() || "";
+    const siblings = list.filter((_, i) => i !== index && list[i].status !== "drop").map((x) => `- ${x.name}`).join("\n") || "(none)";
+    const label = k === "pillar" ? "content pillar" : "franchise idea";
+    const out = await generate({
+      module: ARCHITECT_MODULE,
+      context: buildContext(clientName, s, "positioning"),
+      task: `Rewrite this ${label}. Keep what works and fix what the team flagged; it may change substantially if the core is weak. Keep it distinct from the others in the set.\n\nCurrent version:\n${describeItem(item)}\n\nOther ${label}s in the set:\n${siblings}${feedback ? `\n\nTeam feedback on this ${label}:\n<team_notes>${feedback}</team_notes>` : ""}`,
+      schema: k === "pillar" ? PillarItemZ : FranchiseZ,
+      effort: "medium",
+    });
+    const { status: _s, previous: _p, feedback: _f, ...prevBody } = item;
+    list[index] = { ...out, status: null, feedback: null, previous: prevBody } as unknown as PillarItem & FranchiseItem;
+    await db.strategy.update({ where: { id: s.id }, data: { pillars: json(pl) } });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+/** Put back the version from before the last single-item regenerate. */
+export async function restorePillarItem(clientId: string, kind: string, index: number): Promise<ActionResult> {
+  return run(async () => {
+    await requireTeam();
+    const k = KindZ.parse(kind);
+    const { s, pl } = await loadPillars(clientId);
+    const list = listOf(pl, k);
+    const item = list[index];
+    if (!item?.previous) return { ok: false, error: "There's no earlier version to restore" };
+    const { status: _s, previous: _p, feedback: _f, ...current } = item;
+    list[index] = { ...(item.previous as typeof item), status: null, previous: current };
+    await db.strategy.update({ where: { id: s.id }, data: { pillars: json(pl) } });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+/** Ask for one more pillar or franchise that is distinct from the current set. */
+export async function addPillarItem(clientId: string, kind: string, notes?: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireTeam();
+    const k = KindZ.parse(kind);
+    const { clientName, s, pl } = await loadPillars(clientId);
+    const list = listOf(pl, k);
+    if (list.length >= 8) return { ok: false, error: "That's plenty. Drop or rework one instead." };
+    const label = k === "pillar" ? "content pillar" : "franchise idea";
+    const out = await generate({
+      module: ARCHITECT_MODULE,
+      context: buildContext(clientName, s, "positioning"),
+      task: `Suggest one more ${label} that covers ground the current set does not.\n\nCurrent set:\n${list
+        .map((x) => `- ${x.name} (${x.status === "drop" ? "dropped, do not bring back" : x.status === "keep" ? "kept" : "not decided"})${feedbackOf(x)}`)
+        .join("\n")}${notesLine(notes)}`,
+      schema: k === "pillar" ? PillarItemZ : FranchiseZ,
+      effort: "medium",
+    });
+    list.push({ ...out, status: null } as PillarItem & FranchiseItem);
+    await db.strategy.update({ where: { id: s.id }, data: { pillars: json(pl) } });
     revalidate(clientId);
     return { ok: true };
   });
@@ -287,8 +423,12 @@ export async function approveSection(clientId: string, section: string, choice?:
       label = `Positioning approved: ${pos.alternatives[pick].name}`;
     } else {
       if (!s.pillars || !s.positioningApprovedAt) return { ok: false, error: "Nothing to approve yet" };
+      const left = pendingReview(s.pillars as Pillars);
+      if (left.pillars || left.franchises)
+        return { ok: false, error: "Keep or drop every pillar and franchise first" };
+      if (!left.kept) return { ok: false, error: "Keep at least one pillar" };
       data = { pillarsApprovedAt: now };
-      label = "Pillars approved";
+      label = `Pillars approved (${left.kept} kept)`;
     }
     const version = s.version + 1;
     const updated = await db.strategy.update({ where: { id: s.id }, data: { ...data, version }, include: { evidence: true } });

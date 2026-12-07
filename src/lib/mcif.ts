@@ -134,22 +134,56 @@ export const PositioningZ = z.object({
 });
 export type Positioning = z.infer<typeof PositioningZ>;
 
+export const PillarItemZ = z.object({
+  name: z.string(),
+  territory: z.enum(["Human", "Perspective", "Practice", "Shared"]),
+  description: z.string(),
+  primaryObjective: z.string(),
+  entryPoints: z.array(z.string()),
+  exampleTopics: z.array(z.string()),
+});
+export const FranchiseZ = z.object({
+  name: z.string(),
+  premise: z.string(),
+  mechanic: z.string().describe("The recurring opening or format mechanic"),
+});
 export const PillarsZ = z.object({
-  pillars: z.array(
-    z.object({
-      name: z.string(),
-      territory: z.enum(["Human", "Perspective", "Practice", "Shared"]),
-      description: z.string(),
-      primaryObjective: z.string(),
-      entryPoints: z.array(z.string()),
-      exampleTopics: z.array(z.string()),
-    }),
-  ),
+  pillars: z.array(PillarItemZ),
   objectiveMix: z.array(z.object({ objective: z.string(), emphasis: z.enum(["high", "medium", "low"]), why: z.string() })),
-  franchises: z.array(z.object({ name: z.string(), premise: z.string(), mechanic: z.string() })),
+  franchises: z.array(FranchiseZ),
   voice: z.object({ do: z.array(z.string()), dont: z.array(z.string()) }),
 });
-export type Pillars = z.infer<typeof PillarsZ>;
+/** Per-item review the team adds on top of what Claude generated. */
+export type ItemReview = {
+  status?: "keep" | "drop" | null;
+  feedback?: string | null;
+  /** The version before the last single-item regenerate, for undo. */
+  previous?: Record<string, unknown> | null;
+};
+export type PillarItem = z.infer<typeof PillarItemZ> & ItemReview;
+export type FranchiseItem = z.infer<typeof FranchiseZ> & ItemReview;
+export type Pillars = Omit<z.infer<typeof PillarsZ>, "pillars" | "franchises"> & { pillars: PillarItem[]; franchises: FranchiseItem[] };
+export type PillarKind = "pillar" | "franchise";
+
+const stripReview = <T extends ItemReview>({ status: _s, feedback: _f, previous: _p, ...rest }: T) => rest;
+/** What later stages see: dropped items removed, review notes stripped. */
+export function approvedPillars(pl: Pillars) {
+  return {
+    ...pl,
+    pillars: pl.pillars.filter((x) => x.status !== "drop").map(stripReview),
+    franchises: pl.franchises.filter((x) => x.status !== "drop").map(stripReview),
+  };
+}
+export function pendingReview(pl: Pillars) {
+  return {
+    pillars: pl.pillars.filter((x) => !x.status).length,
+    franchises: pl.franchises.filter((x) => !x.status).length,
+    kept: pl.pillars.filter((x) => x.status === "keep").length,
+  };
+}
+
+export const ARCHITECT_MODULE =
+  "Module: Architect (content strategy). Keep subject matter (pillars), audience response (objective), creative psychology (mechanism), narrative structure and format separate. Use the editorial territories Human, Perspective, Practice and Shared as exploration ground, then derive client-specific pillars; do not force four. Objectives: discovery, affinity, authority, memory, intent, conversion, advocacy. No universal percentages. Franchises are repeatable content properties with a recurring premise or opening mechanic, not pillars. Write descriptions so a busy reader gets the point from the first sentence: lead with what the pillar covers in one plain sentence, then the reasoning. Keep each description under 90 words, each entry point to one sentence, and each example topic to a short headline.";
 
 const PremiseItemZ = z.object({
   title: z.string().describe("Short working title"),
