@@ -120,7 +120,7 @@ export function IdeaDetailView({
               [
                 ["brief", "Brief", null],
                 ["shots", "Shotlist", idea.shotCount],
-                ["cuts", "Frame.io", idea.cutCount],
+                ["cuts", "Edits", idea.cutCount],
               ] as const
             ).map(([id, label, n]) => (
               <button
@@ -332,9 +332,9 @@ export function IdeaDetailView({
 
         {tab === "cuts" && (
           <div id="panel-cuts" role="tabpanel" style={{ display: "contents" }}>
-            <div className="card empty">Frame.io links are coming in phase 3.</div>
+            <div className="card empty">Edit uploads and timecoded comments are coming next.</div>
             <p className="note" style={{ margin: 0 }}>
-              Thumbnails and comment counts are pulled from Frame.io.
+              Each version of the edit, with comments, will live here.
             </p>
           </div>
         )}

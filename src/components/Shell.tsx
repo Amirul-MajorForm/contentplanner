@@ -90,8 +90,8 @@ export function Shell({
     { id: "strategy", label: "Strategy", icon: "compass", href: `${base}/strategy` },
     { id: "ideas", label: "Ideas", icon: "bulb", href: base },
     { id: "calendar", label: "Calendar", icon: "calendar", href: null },
-    { id: "shoots", label: "Shoots", icon: "video", href: `${base}/shoots` },
-    { id: "frameio", label: "Frame.io cuts", icon: "link", href: `${base}/frameio` },
+    { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
+    { id: "frameio", label: "Edits & Approvals", icon: "video", href: `${base}/frameio` },
   ];
 
   return (
@@ -189,12 +189,12 @@ export function Shell({
                 Ideas
               </Link>
               <Link href={`${base}/shoots`} aria-current={section === "shoots" ? "page" : undefined}>
-                <Icon name="video" size={22} />
+                <Icon name="camera" size={22} />
                 Shoots
               </Link>
               <Link href={`${base}/frameio`} aria-current={section === "frameio" ? "page" : undefined}>
-                <Icon name="link" size={22} />
-                Frame.io
+                <Icon name="video" size={22} />
+                Edits
               </Link>
             </nav>
           )}

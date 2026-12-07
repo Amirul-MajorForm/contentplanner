@@ -145,8 +145,8 @@ a { color: inherit; text-decoration: none; }
   background: var(--sb-bg);
   color: var(--sb-text);
   display: flex; flex-direction: column;
-  padding: 18px 14px 14px;
-  gap: 18px;
+  padding: 16px 12px 12px;
+  gap: 14px;
 }
 @media (min-width: 768px) {
   .sidebar { position: sticky; top: 0; height: 100dvh; }
@@ -180,21 +180,21 @@ a { color: inherit; text-decoration: none; }
 .sb-select {
   width: 100%; appearance: none; background: var(--sb-hover); color: var(--sb-text-active);
   border: 1px solid var(--sb-border); border-radius: var(--r-control);
-  padding: 10px 34px 10px 12px; font-weight: 600; font-size: 13.5px; min-height: 44px;
+  padding: 7px 34px 7px 12px; font-weight: 600; font-size: 13.5px; min-height: 38px;
 }
 .sb-select-wrap svg { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--sb-text-active); }
 
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav-item {
   position: relative; display: flex; align-items: center; gap: 12px;
-  padding: 10px 12px; border-radius: var(--r-nav); color: var(--sb-text);
-  font-size: 13.5px; font-weight: 500; min-height: 44px; border: 0; background: none; width: 100%; text-align: left;
+  padding: 6px 10px; border-radius: var(--r-nav); color: var(--sb-text);
+  font-size: 13.5px; font-weight: 500; min-height: 34px; border: 0; background: none; width: 100%; text-align: left;
   transition: background 0.12s, color 0.12s;
 }
 .nav-item:hover { background: var(--sb-hover); color: var(--sb-text-active); }
 .nav-item[aria-current="page"] { background: var(--sb-active); color: var(--sb-text-active); font-weight: 600; }
 .nav-item[aria-current="page"]::before {
-  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--sb-accent);
+  content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 3px; background: var(--sb-accent);
 }
 .nav-item[aria-current="page"]::after {
   content: ""; margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--sb-accent);
@@ -635,3 +635,6 @@ button.pill { border: 0; gap: 4px; min-height: 26px; }
 .shot-table td { border-top: 1px solid var(--border); padding: 8px 8px 8px 0; vertical-align: top; line-height: 1.45; }
 .pre { white-space: pre-wrap; font-size: 14px; line-height: 1.55; margin: 0; }
 @media (min-width: 768px) { .sheet.wide { width: 560px; } }
+
+/* Compact sidebar rows; slightly taller on touch screens */
+@media (max-width: 767.98px) { .nav-item { min-height: 40px; padding: 8px 10px; } }
