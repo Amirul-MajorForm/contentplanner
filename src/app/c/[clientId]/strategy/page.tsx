@@ -50,6 +50,7 @@ export default async function StrategyPage({
         positioningApprovedAt: s.positioningApprovedAt,
         pillars: s.pillars as Pillars | null,
         pillarsApprovedAt: s.pillarsApprovedAt,
+        funLevel: s.funLevel,
       }}
       evidence={s.evidence.map((e) => ({
         id: e.id,

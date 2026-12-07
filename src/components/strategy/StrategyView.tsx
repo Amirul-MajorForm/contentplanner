@@ -55,6 +55,7 @@ export type StrategyData = {
   positioningApprovedAt: Date | null;
   pillars: Pillars | null;
   pillarsApprovedAt: Date | null;
+  funLevel: number;
 };
 
 type Props = {
@@ -123,7 +124,7 @@ export function StrategyView(p: Props) {
             {p.section === "audience" && <AudienceSection {...p} answered={answered} lookup={lookup} />}
             {p.section === "positioning" && <PositioningSection {...p} lookup={lookup} />}
             {p.section === "pillars" && (
-              <PillarsSection clientId={p.clientId} pillars={p.strategy.pillars} approvedAt={p.strategy.pillarsApprovedAt} locked={!p.strategy.positioningApprovedAt} aiOn={p.aiOn} />
+              <PillarsSection clientId={p.clientId} pillars={p.strategy.pillars} approvedAt={p.strategy.pillarsApprovedAt} locked={!p.strategy.positioningApprovedAt} aiOn={p.aiOn} funLevel={p.strategy.funLevel} />
             )}
           </div>
         </div>

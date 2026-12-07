@@ -1429,8 +1429,33 @@ body { font-size: 14px; line-height: var(--lh-text); }
 .pl-mix-name { font-weight: 650; font-size: 15px; text-transform: capitalize; min-width: 96px; }
 .pl-meter { display: inline-flex; gap: 3px; }
 .pl-meter i { width: 18px; height: 6px; border-radius: 3px; background: var(--surface-alt); }
-.pl-meter.e-high i, .pl-meter.e-medium i:nth-child(-n+2), .pl-meter.e-low i:first-child { background: var(--ink); }
-.pl-mix-level { font-size: 12.5px; color: var(--text-secondary); text-transform: capitalize; }
+.pl-meter.e-high i { background: var(--good); }
+.pl-meter.e-medium i:nth-child(-n+2) { background: var(--warn); }
+.pl-meter.e-low i:first-child { background: var(--neutral); }
+.pl-mix-level { font-size: 12px; font-weight: 600; text-transform: capitalize; padding: 2px 8px; border-radius: 999px; }
+.pl-mix-level.e-high { color: var(--good); background: var(--good-bg); }
+.pl-mix-level.e-medium { color: var(--warn); background: var(--warn-bg); }
+.pl-mix-level.e-low { color: var(--neutral); background: var(--neutral-bg); }
+
+/* Fun dial: 1 strictly professional to 5 out of this world */
+.pl-fun { padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
+.pl-fun-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pl-fun-title { font-weight: 650; font-size: 14px; }
+.pl-fun-name { font-size: 13px; font-weight: 600; color: var(--accent); }
+.pl-fun-scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.pl-fun-scale button {
+  height: 34px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-alt);
+  font: inherit; font-weight: 650; font-size: 14px; color: var(--text-secondary); cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, transform 100ms ease-out;
+}
+.pl-fun-scale button:active { transform: scale(0.96); }
+.pl-fun-scale button[aria-checked="true"] {
+  border-color: transparent; color: #fff;
+  background: linear-gradient(135deg, var(--accent-grad-from), var(--accent-grad-to));
+}
+.pl-fun-scale button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pl-fun-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-secondary); }
+.pl-fun .note { margin: 0; font-size: 12.5px; line-height: var(--lh-text); }
 .pl-mix-why { margin: 2px 0 0; font-size: 14px; line-height: var(--lh-long); color: var(--text-secondary); max-width: 64ch; }
 
 .pl-voice { display: grid; gap: 12px; }

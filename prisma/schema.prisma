@@ -306,6 +306,9 @@ model Strategy {
   pillars           Json?
   pillarsApprovedAt DateTime?
 
+  /// How playful ideas should be: 1 strictly professional to 5 out of this world
+  funLevel Int @default(3)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

@@ -20,6 +20,7 @@ import {
   PASS_SCORE,
   ARCHITECT_MODULE,
   FranchiseZ,
+  clampFun,
   PillarItemZ,
   PillarsZ,
   PositioningZ,
@@ -257,6 +258,17 @@ const describeItem = (x: PillarItem | FranchiseItem) => {
 };
 const feedbackOf = (x: PillarItem | FranchiseItem) => (x.feedback?.trim() ? ` Team feedback: "${x.feedback.trim()}"` : "");
 
+/** The fun dial for pillars, premises, the critic and craft. Doesn't reopen anything. */
+export async function setFunLevel(clientId: string, level: number): Promise<ActionResult> {
+  return run(async () => {
+    await requireTeam();
+    const { s } = await load(clientId);
+    await db.strategy.update({ where: { id: s.id }, data: { funLevel: clampFun(level) } });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
 /** Regenerate pillars, objective mix, franchises and voice. Kept pillars and franchises stay as written. */
 export async function generatePillars(clientId: string, notes?: string): Promise<ActionResult> {
   return run(async () => {
@@ -282,8 +294,9 @@ export async function generatePillars(clientId: string, notes?: string): Promise
       : "";
     const out = await generate({
       module: ARCHITECT_MODULE,
+      fun: s.funLevel,
       context: buildContext(clientName, s, "positioning"),
-      task: `Define ${minP === maxP ? maxP : `${minP} to ${maxP}`} new content pillars mapped to category entry points, the objective mix for the whole set (kept and new), ${maxF ? `up to ${maxF} new franchise ideas` : "no new franchise ideas (return an empty list)"}, and voice do's and don'ts drawn from the client's real personality.${keepNote}${reviewNote}${notesLine(notes)}`,
+      task: `Define ${minP === maxP ? maxP : `${minP} to ${maxP}`} new content pillars mapped to category entry points, the objective mix for the whole set (kept and new), ${maxF ? `up to ${maxF} new series ideas (returned in franchises)` : "no new series ideas (return an empty franchises list)"}, and voice do's and don'ts drawn from the client's real personality.${keepNote}${reviewNote}${notesLine(notes)}`,
       schema: PillarsZ,
       effort: "medium",
     });
@@ -341,9 +354,10 @@ export async function regeneratePillarItem(clientId: string, kind: string, index
     if (!item) return { ok: false, error: "That item has changed. Refresh and try again." };
     const feedback = notes?.trim() || item.feedback?.trim() || "";
     const siblings = list.filter((_, i) => i !== index && list[i].status !== "drop").map((x) => `- ${x.name}`).join("\n") || "(none)";
-    const label = k === "pillar" ? "content pillar" : "franchise idea";
+    const label = k === "pillar" ? "content pillar" : "series idea";
     const out = await generate({
       module: ARCHITECT_MODULE,
+      fun: s.funLevel,
       context: buildContext(clientName, s, "positioning"),
       task: `Rewrite this ${label}. Keep what works and fix what the team flagged; it may change substantially if the core is weak. Keep it distinct from the others in the set.\n\nCurrent version:\n${describeItem(item)}\n\nOther ${label}s in the set:\n${siblings}${feedback ? `\n\nTeam feedback on this ${label}:\n<team_notes>${feedback}</team_notes>` : ""}`,
       schema: k === "pillar" ? PillarItemZ : FranchiseZ,
@@ -382,9 +396,10 @@ export async function addPillarItem(clientId: string, kind: string, notes?: stri
     const { clientName, s, pl } = await loadPillars(clientId);
     const list = listOf(pl, k);
     if (list.length >= 8) return { ok: false, error: "That's plenty. Drop or rework one instead." };
-    const label = k === "pillar" ? "content pillar" : "franchise idea";
+    const label = k === "pillar" ? "content pillar" : "series idea";
     const out = await generate({
       module: ARCHITECT_MODULE,
+      fun: s.funLevel,
       context: buildContext(clientName, s, "positioning"),
       task: `Suggest one more ${label} that covers ground the current set does not.\n\nCurrent set:\n${list
         .map((x) => `- ${x.name} (${x.status === "drop" ? "dropped, do not bring back" : x.status === "keep" ? "kept" : "not decided"})${feedbackOf(x)}`)
@@ -425,7 +440,7 @@ export async function approveSection(clientId: string, section: string, choice?:
       if (!s.pillars || !s.positioningApprovedAt) return { ok: false, error: "Nothing to approve yet" };
       const left = pendingReview(s.pillars as Pillars);
       if (left.pillars || left.franchises)
-        return { ok: false, error: "Keep or drop every pillar and franchise first" };
+        return { ok: false, error: "Keep or drop every pillar and series idea first" };
       if (!left.kept) return { ok: false, error: "Keep at least one pillar" };
       data = { pillarsApprovedAt: now };
       label = `Pillars approved (${left.kept} kept)`;
@@ -502,6 +517,7 @@ export async function generatePremises(clientId: string, notes?: string): Promis
     const existing = await db.premise.findMany({ where: { strategyId: s.id }, select: { title: true, premise: true } });
     const out = await generate({
       module: IDEATE_MODULE,
+      fun: s.funLevel,
       context: buildContext(clientName, s, "pillars"),
       task: `Generate 6 distinct premises spread across the approved pillars and objectives, varying mechanism, structure and format.${
         existing.length
@@ -552,7 +568,8 @@ export async function critiquePremise(id: string): Promise<ActionResult<{ score:
     const { p, clientName, s } = await loadPremise(id);
     // The critic sees the client context and the draft only: no ideator rationale beyond the premise itself.
     const out = await generate({
-      module: `Module: Independent creative critic. You did not write this idea and you are not anchored by its author. Score each criterion 1 to 5 (1 poor, 3 adequate, 5 exceptional) with rationale and a specific improvement:\n${CRITERIA.map((c, i) => `${i + 1}. ${c}`).join("\n")}\nThen check the mandatory gates, which supersede scores: ${GATES.join(", ")}. Mark unknowns as pending rather than passed. Question unsupported assumptions, detect interchangeable ideas, consider second-order consequences and name the weakest beat. You may recommend rejection. Verdict thresholds: 40-50 ready for human review, 30-39 refine, below 30 rework; a failed gate is never ready.`,
+      fun: s.funLevel,
+      module: `Module: Independent creative critic. Judge the idea against the creative tone set below: an idea that is duller than that tone is weaker, not safer. You did not write this idea and you are not anchored by its author. Score each criterion 1 to 5 (1 poor, 3 adequate, 5 exceptional) with rationale and a specific improvement:\n${CRITERIA.map((c, i) => `${i + 1}. ${c}`).join("\n")}\nThen check the mandatory gates, which supersede scores: ${GATES.join(", ")}. Mark unknowns as pending rather than passed. Question unsupported assumptions, detect interchangeable ideas, consider second-order consequences and name the weakest beat. You may recommend rejection. Verdict thresholds: 40-50 ready for human review, 30-39 refine, below 30 rework; a failed gate is never ready.`,
       context: buildContext(clientName, s, "pillars"),
       task: `Critique this content idea:\n\n${premiseText(p)}`,
       schema: CritiqueZ,
@@ -586,6 +603,7 @@ export async function refinePremise(id: string, notes: string): Promise<ActionRe
     const c = p.critique as Critique | null;
     const out = await generate({
       module: IDEATE_MODULE,
+      fun: s.funLevel,
       context: buildContext(clientName, s, "pillars"),
       task: `Revise this premise. Keep what works; fix what the critic and the team flagged. It may change substantially if the core is weak.\n\n${premiseText({ ...p, craft: null })}${
         c ? `\n\nCritic (${c.total}/50, verdict ${c.verdict}): ${c.summary}\nWeakest element: ${c.weakest}\nImprovements:\n${c.scores.filter((x) => x.score <= 3).map((x) => `- ${x.criterion}: ${x.improvement}`).join("\n")}\nGates not passed: ${c.gates.filter((g) => g.status !== "pass").map((g) => `${g.gate} (${g.status}): ${g.note}`).join("; ") || "none"}` : ""
@@ -608,6 +626,7 @@ export async function craftPremise(id: string): Promise<ActionResult> {
     await requireTeam();
     const { p, clientName, s } = await loadPremise(id);
     const out = await generate({
+      fun: s.funLevel,
       module: `Module: Craft (storytelling and communications). Use a flexible arc for short video: entry (0-4s, why should I care), stakes (4-12s), progression (12-28s), payoff (28-40s), landing (40-45s). Aim for 85 to 100 spoken words for 45 seconds. For carousels, beats are slides and the script is slide copy; for statics, one strong visual and line. Causal storytelling: every beat reveals information, raises stakes, shows character, changes understanding or progresses to resolution. The hook must match the actual story. One central takeaway, concrete spoken language, no internal strategy in the VO, no end card. CTA only if it fits the objective. Shotlist rows: visual action, shot type (Human, Close up, B-roll, Wide, Product, Screen, other), spoken line. List anything that must be verified with the client before filming.`,
       context: buildContext(clientName, s, "pillars"),
       task: `Develop this premise into a production-ready draft:\n\n${premiseText({ ...p, craft: null })}`,

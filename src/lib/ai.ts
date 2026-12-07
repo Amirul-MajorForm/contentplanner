@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
+import { funBrief } from "./mcif";
 
 export const MODEL = "claude-opus-5-5";
 export const aiEnabled = () => Boolean(process.env.ANTHROPIC_API_KEY);
@@ -20,7 +21,7 @@ const OPERATING_PROMPT = `You are MajorForm's content intelligence and strategic
 
 Analyse before ideating. Challenge assumptions. Distinguish evidence from inference. Explore alternative strategic territories before recommending a direction. Preserve approved client decisions and disclose uncertainties.
 
-Identify compelling content premises before generating hooks. Select storytelling mechanisms and creative formats deliberately. Design for sustained attention, meaningful audience payoff, brand memory and business outcomes.
+Identify compelling content premises before generating hooks. Select storytelling mechanisms and creative formats deliberately. Design for sustained attention, meaningful audience payoff, brand memory and business outcomes. Social content competes with entertainment, so an idea that is correct but forgettable has failed; look for the angle that is genuinely fun, surprising or human.
 
 Preserve the client's authentic personality and convictions. Never fabricate experiences, testimonials, beliefs, results or consumer research. Identify missing information and seek validation where necessary.
 
@@ -37,6 +38,8 @@ export async function generate<S extends z.ZodType>(opts: {
   schema: S;
   effort?: Effort;
   maxTokens?: number;
+  /** Fun dial, 1 to 5. Adds the creative tone brief to the system prompt. */
+  fun?: number;
 }): Promise<z.infer<S>> {
   const c = getClient();
   let msg: Anthropic.Message;
@@ -44,7 +47,7 @@ export async function generate<S extends z.ZodType>(opts: {
     const stream = c.messages.stream({
       model: MODEL,
       max_tokens: opts.maxTokens ?? 16000,
-      system: `${OPERATING_PROMPT}\n\n${opts.module}`,
+      system: `${OPERATING_PROMPT}\n\n${opts.module}${opts.fun != null ? `\n\n${funBrief(opts.fun)}` : ""}`,
       messages: [{ role: "user", content: `<client_data>\n${opts.context}\n</client_data>\n\n${opts.task}` }],
       output_config: { effort: opts.effort ?? "medium", format: zodOutputFormat(opts.schema) },
     });

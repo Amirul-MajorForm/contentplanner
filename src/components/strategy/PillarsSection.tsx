@@ -9,8 +9,9 @@ import {
   regeneratePillarItem,
   restorePillarItem,
   reviewPillarItem,
+  setFunLevel,
 } from "@/app/strategy-actions";
-import { pendingReview, type FranchiseItem, type PillarItem, type PillarKind, type Pillars } from "@/lib/mcif";
+import { FUN_LEVELS, pendingReview, type FranchiseItem, type PillarItem, type PillarKind, type Pillars } from "@/lib/mcif";
 import { Icon } from "../Icon";
 import { Thinking, useRun } from "./common";
 import { Approved } from "./StrategyView";
@@ -31,12 +32,14 @@ export function PillarsSection({
   approvedAt,
   locked,
   aiOn,
+  funLevel,
 }: {
   clientId: string;
   pillars: Pillars | null;
   approvedAt: Date | null;
   locked: boolean;
   aiOn: boolean;
+  funLevel: number;
 }) {
   const [tab, setTab] = useState<Tab>("pillars");
   useEffect(() => {
@@ -75,6 +78,8 @@ export function PillarsSection({
         </>
       )}
 
+      {!locked && <FunDial clientId={clientId} level={funLevel} approved={!!approvedAt} />}
+
       {locked && !pl && <div className="banner info">Approve a positioning to unlock pillars.</div>}
       {!locked && !pl && !approvedAt && (
         regen.pending ? (
@@ -94,7 +99,7 @@ export function PillarsSection({
             {(
               [
                 ["pillars", `Pillars`, pillarList.length],
-                ["franchises", "Franchises", franchiseList.length],
+                ["franchises", "Series ideas", franchiseList.length],
                 ["mix", "Objective mix", null],
                 ["voice", "Voice", null],
               ] as const
@@ -123,9 +128,9 @@ export function PillarsSection({
             {tab === "franchises" && (
               <>
                 <p className="pl-intro">
-                  Repeatable series with a fixed opening or format, so followers recognise them. They sit across pillars rather than replacing them.
+                  Recurring shows with a fixed opening or format, so followers recognise them and come back for the next episode. They sit across pillars rather than replacing them.
                 </p>
-                {franchiseList.length === 0 && <p className="note">No franchise ideas yet.</p>}
+                {franchiseList.length === 0 && <p className="note">No series ideas yet.</p>}
                 {franchiseList.map(({ x, i }) => (
                   <ItemCard key={`${i}-${x.name}`} clientId={clientId} kind="franchise" index={i} item={x} editable={editable} readOnly={!!approvedAt} />
                 ))}
@@ -148,7 +153,7 @@ function ReviewBar({ clientId, pl, aiOn, regen }: { clientId: string; pl: Pillar
   const [notes, setNotes] = useState("");
   const toDecide = left.pillars + left.franchises;
   const blocker = toDecide
-    ? `${[left.pillars && `${left.pillars} pillar${left.pillars === 1 ? "" : "s"}`, left.franchises && `${left.franchises} franchise${left.franchises === 1 ? "" : "s"}`].filter(Boolean).join(" and ")} still to decide`
+    ? `${[left.pillars && `${left.pillars} pillar${left.pillars === 1 ? "" : "s"}`, left.franchises && `${left.franchises} series idea${left.franchises === 1 ? "" : "s"}`].filter(Boolean).join(" and ")} still to decide`
     : !left.kept
       ? "Keep at least one pillar"
       : null;
@@ -219,7 +224,7 @@ function ItemCard({
   const [lead, rest] = splitLead(body);
   const status = item.status ?? null;
   const set = (patch: Parameters<typeof reviewPillarItem>[3]) => review.run(() => reviewPillarItem(clientId, kind, index, patch));
-  const noun = kind === "pillar" ? "pillar" : "franchise";
+  const noun = kind === "pillar" ? "pillar" : "series idea";
 
   if (status === "drop" && !readOnly) {
     return (
@@ -323,7 +328,7 @@ function ItemCard({
                     disabled={!draft.trim()}
                     onClick={() => {
                       setWriting(false);
-                      rework.run(() => regeneratePillarItem(clientId, kind, index, draft), undefined, `${noun === "pillar" ? "Pillar" : "Franchise"} reworked. Review it again.`);
+                      rework.run(() => regeneratePillarItem(clientId, kind, index, draft), undefined, `${noun === "pillar" ? "Pillar" : "Series idea"} reworked. Review it again.`);
                     }}
                   >
                     Rework with this feedback
@@ -345,7 +350,7 @@ function ItemCard({
                   <Icon name="pencil" size={14} /> {item.feedback ? "Edit feedback" : "Give feedback"}
                 </button>
                 {editable && (
-                  <button type="button" className="btn" onClick={() => rework.run(() => regeneratePillarItem(clientId, kind, index), undefined, `${noun === "pillar" ? "Pillar" : "Franchise"} reworked. Review it again.`)}>
+                  <button type="button" className="btn" onClick={() => rework.run(() => regeneratePillarItem(clientId, kind, index), undefined, `${noun === "pillar" ? "Pillar" : "Series idea"} reworked. Review it again.`)}>
                     {item.feedback ? "Rework with feedback" : `Rework this ${noun}`}
                   </button>
                 )}
@@ -365,12 +370,51 @@ function ItemCard({
 
 function AddItem({ clientId, kind }: { clientId: string; kind: PillarKind }) {
   const add = useRun();
-  const noun = kind === "pillar" ? "pillar" : "franchise idea";
+  const noun = kind === "pillar" ? "pillar" : "series idea";
   if (add.pending) return <div className="card pl-card"><Thinking label={`Finding another ${noun}`} /></div>;
   return (
     <button type="button" className="ov-add pl-add" onClick={() => add.run(() => addPillarItem(clientId, kind), undefined, `New ${noun} added`)}>
       <Icon name="plus" size={14} /> Suggest another {noun}
     </button>
+  );
+}
+
+function FunDial({ clientId, level, approved }: { clientId: string; level: number; approved: boolean }) {
+  const [value, setValue] = useState(level);
+  useEffect(() => setValue(level), [level]);
+  const save = useRun();
+  const cur = FUN_LEVELS[value - 1] ?? FUN_LEVELS[2];
+  return (
+    <div className="card pl-fun">
+      <div className="pl-fun-top">
+        <span className="pl-fun-title" id="fun-label">Fun level</span>
+        <span className="pl-fun-name">{cur.name}</span>
+      </div>
+      <div className="pl-fun-scale" role="radiogroup" aria-labelledby="fun-label">
+        {FUN_LEVELS.map((f) => (
+          <button
+            key={f.level}
+            type="button"
+            role="radio"
+            aria-checked={value === f.level}
+            aria-label={`${f.level}: ${f.name}`}
+            className={`f-${f.level}`}
+            disabled={save.pending}
+            onClick={() => {
+              if (f.level === value) return;
+              setValue(f.level);
+              save.run(() => setFunLevel(clientId, f.level), undefined, `Fun level ${f.level}: ${f.name}`);
+            }}
+          >
+            {f.level}
+          </button>
+        ))}
+      </div>
+      <div className="pl-fun-ends" aria-hidden><span>Strictly professional</span><span>Out of this world</span></div>
+      <p className="note">
+        {cur.hint} {approved ? "Applies to new premises, critiques and drafts." : "Applies the next time you regenerate, and carries into premises."}
+      </p>
+    </div>
   );
 }
 
@@ -387,7 +431,7 @@ function ObjectiveMix({ mix }: { mix: Pillars["objectiveMix"] }) {
               <span className={`pl-meter e-${o.emphasis}`} aria-label={`${o.emphasis} emphasis`}>
                 <i /><i /><i />
               </span>
-              <span className="pl-mix-level">{o.emphasis}</span>
+              <span className={`pl-mix-level e-${o.emphasis}`}>{o.emphasis}</span>
             </div>
             <p className="pl-mix-why">{o.why}</p>
           </div>

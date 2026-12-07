@@ -68,7 +68,7 @@ export function buildContext(
   if (upTo === "positioning") return out.join("\n");
 
   if (s.pillars && s.pillarsApprovedAt) {
-    out.push("\n## Approved content pillars, objectives, franchises and voice");
+    out.push("\n## Approved content pillars, objectives, series ideas (in \"franchises\") and voice");
     out.push(JSON.stringify(approvedPillars(s.pillars as Pillars), null, 1));
   }
   return out.join("\n");

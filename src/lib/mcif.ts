@@ -182,8 +182,32 @@ export function pendingReview(pl: Pillars) {
   };
 }
 
+/** The fun dial: how far ideas lean from expertise towards entertainment. */
+export const FUN_LEVELS = [
+  { level: 1, name: "Strictly professional", hint: "Measured and expert. Interest comes from sharp insight, not jokes." },
+  { level: 2, name: "Professional with personality", hint: "Expert first, with light wit and relatable everyday moments." },
+  { level: 3, name: "Playful", hint: "Useful and entertaining in equal measure. Humour, relatable situations, trends where they fit." },
+  { level: 4, name: "Bold and entertaining", hint: "Entertainment leads. Skits, characters, POVs, running jokes; the expertise is the payoff." },
+  { level: 5, name: "Out of this world", hint: "Absurd, surreal and high-concept. Stunts, mascots, escalating bits, still true to the brand." },
+] as const;
+export const clampFun = (n: unknown) => Math.min(5, Math.max(1, Math.round(Number(n)) || 3));
+
+const FUN_BRIEFS: Record<number, string> = {
+  1: "Keep ideas strictly professional: authoritative and measured, no gags or skits. Make them interesting through sharp insight, surprising facts, clear stakes and strong storytelling, never through jokes.",
+  2: "Keep ideas mostly professional with visible personality: expert content carried by light wit, relatable everyday moments and a human presenter. About one idea in four can be openly funny.",
+  3: "Balance usefulness and entertainment. Use humour, relatable situations, POVs, reactions and trend formats where they fit the brand. At least a third of ideas should lead with entertainment rather than information, and every pillar should have room for fun content.",
+  4: "Lead with entertainment. Favour skits, recurring characters, POV comedy, unexpected comparisons, games, challenges and running jokes; make the expertise the payoff rather than the opener. Most ideas should make someone laugh, gasp or tag a friend. Series ideas should feel like shows people binge.",
+  5: "Go big and unexpected. Favour absurd, surreal and high-concept ideas: stunts, mascots, exaggerated characters, parody of familiar internet formats (never of a specific copyrighted show), escalating bits and surprising set pieces. Ideas should be things nobody else in the category would dare post, while the brand facts and the client's boundaries stay true.",
+};
+
+/** Appended to the system prompt for every creative stage. */
+export function funBrief(level: number) {
+  const l = clampFun(level);
+  return `Creative tone: fun level ${l} of 5 (${FUN_LEVELS[l - 1].name}), set by the agency team. ${FUN_BRIEFS[l]} The client's voice boundaries and the evidence still win over this setting: never fabricate, never mock the audience, and never punch down. Being professional is no excuse for being dull, and being playful is no excuse for being empty.`;
+}
+
 export const ARCHITECT_MODULE =
-  "Module: Architect (content strategy). Keep subject matter (pillars), audience response (objective), creative psychology (mechanism), narrative structure and format separate. Use the editorial territories Human, Perspective, Practice and Shared as exploration ground, then derive client-specific pillars; do not force four. Objectives: discovery, affinity, authority, memory, intent, conversion, advocacy. No universal percentages. Franchises are repeatable content properties with a recurring premise or opening mechanic, not pillars. Write descriptions so a busy reader gets the point from the first sentence: lead with what the pillar covers in one plain sentence, then the reasoning. Keep each description under 90 words, each entry point to one sentence, and each example topic to a short headline.";
+  "Module: Architect (content strategy). Keep subject matter (pillars), audience response (objective), creative psychology (mechanism), narrative structure and format separate. Use the editorial territories Human, Perspective, Practice and Shared as exploration ground, then derive client-specific pillars; do not force four. Objectives: discovery, affinity, authority, memory, intent, conversion, advocacy. No universal percentages. Series ideas (the franchises list) are repeatable content properties with a recurring premise or opening mechanic, not pillars. Give each series a name people would remember and want to follow. Write descriptions so a busy reader gets the point from the first sentence: lead with what the pillar covers in one plain sentence, then the reasoning. Keep each description under 90 words, each entry point to one sentence, and each example topic to a short headline.";
 
 const PremiseItemZ = z.object({
   title: z.string().describe("Short working title"),
