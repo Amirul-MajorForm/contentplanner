@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { requireTeam } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
@@ -36,7 +36,7 @@ const CreateIdeaZ = z.object({
 });
 
 export async function createIdea(input: z.input<typeof CreateIdeaZ>): Promise<ActionResult<{ id: string; clientId: string }>> {
-  const user = await requireUser();
+  const user = await requireTeam();
   const parsed = CreateIdeaZ.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form" };
   const { title, clientId, format, platforms, refUrl, notes } = parsed.data;
@@ -64,7 +64,7 @@ export async function createIdea(input: z.input<typeof CreateIdeaZ>): Promise<Ac
 }
 
 export async function setStage(ideaId: string, stage: string): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTeam();
   const s = StageZ.safeParse(stage);
   if (!s.success) return { ok: false, error: "Unknown stage" };
   const before = await db.idea.findUnique({ where: { id: ideaId }, select: { stage: true, clientId: true } });
@@ -86,7 +86,7 @@ export type EditableField =
   | "clientId";
 
 export async function updateIdeaField(ideaId: string, field: EditableField, value: unknown): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTeam();
   const idea = await db.idea.findUnique({ where: { id: ideaId }, select: { clientId: true } });
   if (!idea) return { ok: false, error: "That idea no longer exists" };
 
@@ -132,7 +132,7 @@ export async function updateIdeaField(ideaId: string, field: EditableField, valu
 }
 
 export async function addRef(ideaId: string, rawUrl: string, label?: string): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTeam();
   const u = UrlZ.safeParse(rawUrl);
   if (!u.success) return { ok: false, error: "That doesn't look like a link" };
   const idea = await db.idea.findUnique({ where: { id: ideaId }, select: { clientId: true } });
@@ -144,7 +144,7 @@ export async function addRef(ideaId: string, rawUrl: string, label?: string): Pr
 }
 
 export async function removeRef(refId: string): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireTeam();
   const ref = await db.ideaRef.findUnique({ where: { id: refId }, include: { idea: { select: { clientId: true } } } });
   if (!ref) return { ok: true };
   await db.ideaRef.delete({ where: { id: refId } });

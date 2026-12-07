@@ -10,6 +10,13 @@ datasource db {
 enum Role {
   admin
   member
+  /// A client's own login: sees only their brand's shared ideas, shoots and edits.
+  client
+}
+
+enum ClientDecision {
+  approved
+  changes_requested
 }
 
 enum Accent {
@@ -60,6 +67,17 @@ model User {
   avatarUrl String?
   role      Role     @default(member)
   createdAt DateTime @default(now())
+  /// scrypt hash; null until the person accepts their invite.
+  passwordHash    String?
+  /// SHA-256 of the one-time invite / reset link token.
+  inviteTokenHash String?   @unique
+  inviteExpiresAt DateTime?
+  disabled        Boolean   @default(false)
+  lastLoginAt     DateTime?
+  /// Set for client logins: the brand they belong to.
+  clientId        String?
+  client          Client?   @relation("ClientUsers", fields: [clientId], references: [id], onDelete: SetNull)
+  ideaDecisions   Idea[]    @relation("IdeaDecider")
 
   ownedIdeas   Idea[]     @relation("IdeaOwner")
   createdIdeas Idea[]     @relation("IdeaCreator")
@@ -86,6 +104,7 @@ model Client {
   strategy Strategy?
   premises Premise[]
   edits    Edit[]
+  users    User[]    @relation("ClientUsers")
 }
 
 model Idea {
@@ -111,6 +130,12 @@ model Idea {
   client       Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
   owner        User?         @relation("IdeaOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   createdBy    User?         @relation("IdeaCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Visible to the client's logins.
+  sharedWithClient  Boolean         @default(false)
+  clientDecision    ClientDecision?
+  clientDecidedAt   DateTime?
+  clientDecidedById String?
+  clientDecidedBy   User?           @relation("IdeaDecider", fields: [clientDecidedById], references: [id], onDelete: SetNull)
   refs         IdeaRef[]
   votes        Vote[]
   comments     Comment[]
@@ -154,6 +179,8 @@ model Comment {
   ideaId    String
   userId    String
   body      String
+  /// Team-only note, never shown to client logins.
+  internal  Boolean  @default(false)
   createdAt DateTime @default(now())
 
   idea Idea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
@@ -377,6 +404,8 @@ model Edit {
   approvedAt        DateTime?
   approvedById      String?
   createdById       String?
+  /// Visible to the client's logins (on by default: edits are uploaded for review).
+  sharedWithClient  Boolean    @default(true)
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
 
@@ -426,6 +455,8 @@ model EditComment {
   timeSec      Float?
   /// Drawn highlights on the frame at timeSec: [{ t: "arrow" | "box", x1, y1, x2, y2 }], 0..1 of the video frame.
   annotation   Json?
+  /// Team-only note, never shown to client logins.
+  internal     Boolean   @default(false)
   resolved     Boolean   @default(false)
   resolvedById String?
   createdAt    DateTime  @default(now())

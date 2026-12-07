@@ -4,13 +4,19 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { canSeeClient, requireTeam, requireUser } from "@/lib/auth";
 import { deleteObject, deletePrefix, ensureBucketCors, putStream, objectSize, storageMode, uploadTarget } from "@/lib/storage";
 import type { ActionResult } from "./actions";
 
 const revalidate = (clientId: string) => revalidatePath(`/c/${clientId}`, "layout");
 const MAX_BYTES = 4 * 1024 ** 3;
 const StatusZ = z.enum(["in_progress", "in_review", "changes_requested", "approved"]);
+
+const NO_ACCESS = { ok: false as const, error: "You don't have access to that." };
+type Viewer = Awaited<ReturnType<typeof requireUser>>;
+/** Team sees every edit; a client login sees its own brand's shared edits. */
+const canSeeEdit = (u: Viewer, e: { clientId: string; sharedWithClient: boolean }) =>
+  u.isTeam || (canSeeClient(u, e.clientId) && e.sharedWithClient);
 
 async function logIdea(ideaId: string | null, userId: string, type: string, payload?: Record<string, string | number>) {
   if (ideaId) await db.activity.create({ data: { ideaId, userId, type, payload } });
@@ -46,7 +52,7 @@ export type UploadTicket = {
 
 /** Creates the edit (or a new version) and returns where the browser should upload. */
 export async function startUpload(input: z.input<typeof StartZ>): Promise<ActionResult<UploadTicket>> {
-  const user = await requireUser();
+  const user = await requireTeam();
   if (storageMode() === "off") return { ok: false, error: "Video storage isn't set up yet. Add the Railway bucket variables." };
   const p = StartZ.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Check the upload" };
@@ -102,7 +108,7 @@ export async function startUpload(input: z.input<typeof StartZ>): Promise<Action
 
 /** Marks a version as uploaded once the file is really in storage. */
 export async function finishUpload(versionId: string): Promise<ActionResult<{ editId: string; number: number }>> {
-  const user = await requireUser();
+  const user = await requireTeam();
   const v = await db.editVersion.findUnique({ where: { id: versionId }, include: { edit: true } });
   if (!v) return { ok: false, error: "That upload no longer exists" };
   const size = await objectSize(v.storageKey);
@@ -120,7 +126,7 @@ export async function finishUpload(versionId: string): Promise<ActionResult<{ ed
 
 /** Removes an upload that was cancelled or failed. Drops the edit too if it has nothing else. */
 export async function cancelUpload(versionId: string): Promise<ActionResult> {
-  await requireUser();
+  await requireTeam();
   const v = await db.editVersion.findUnique({ where: { id: versionId } });
   if (!v || v.uploaded) return { ok: true };
   await db.editVersion.delete({ where: { id: v.id } });
@@ -136,6 +142,8 @@ export async function setEditStatus(editId: string, status: string, versionId?: 
   if (!s.success) return { ok: false, error: "Unknown status" };
   const e = await db.edit.findUnique({ where: { id: editId } });
   if (!e) return { ok: false, error: "That edit no longer exists" };
+  if (!canSeeEdit(user, e)) return NO_ACCESS;
+  if (!user.isTeam && s.data !== "approved" && s.data !== "changes_requested") return NO_ACCESS;
   let approved: { approvedVersionId: string | null; approvedAt: Date | null; approvedById: string | null } = {
     approvedVersionId: e.approvedVersionId,
     approvedAt: e.approvedAt,
@@ -157,10 +165,11 @@ export async function setEditStatus(editId: string, status: string, versionId?: 
 const UpdateZ = z.object({
   title: z.string().trim().min(1, "Give the edit a title").max(200).optional(),
   ideaId: z.string().nullable().optional(),
+  sharedWithClient: z.boolean().optional(),
 });
 
 export async function updateEdit(editId: string, input: z.input<typeof UpdateZ>): Promise<ActionResult> {
-  await requireUser();
+  await requireTeam();
   const p = UpdateZ.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Check the details" };
   const e = await db.edit.findUnique({ where: { id: editId } });
@@ -175,7 +184,7 @@ export async function updateEdit(editId: string, input: z.input<typeof UpdateZ>)
 }
 
 export async function deleteEdit(editId: string): Promise<ActionResult> {
-  await requireUser();
+  await requireTeam();
   const e = await db.edit.findUnique({ where: { id: editId } });
   if (!e) return { ok: true };
   await db.edit.delete({ where: { id: editId } });
@@ -186,7 +195,7 @@ export async function deleteEdit(editId: string): Promise<ActionResult> {
 
 /** Replace a version's thumbnail with a frame grabbed in the browser (JPEG, sent as form data). */
 export async function setThumbnail(form: FormData): Promise<ActionResult> {
-  await requireUser();
+  await requireTeam();
   const versionId = String(form.get("versionId") ?? "");
   const timeSec = Number(form.get("timeSec"));
   const file = form.get("file");
@@ -215,6 +224,8 @@ const CommentZ = z.object({
   timeSec: z.number().min(0).nullable(),
   parentId: z.string().nullable(),
   annotation: z.array(ShapeZ).max(20).nullable().optional(),
+  /** Team-only note (ignored for client logins). */
+  internal: z.boolean().optional(),
 });
 
 export async function addComment(versionId: string, input: z.input<typeof CommentZ>): Promise<ActionResult> {
@@ -223,9 +234,12 @@ export async function addComment(versionId: string, input: z.input<typeof Commen
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Check the comment" };
   const v = await db.editVersion.findUnique({ where: { id: versionId }, include: { edit: true } });
   if (!v) return { ok: false, error: "That version no longer exists" };
+  if (!canSeeEdit(user, v.edit)) return NO_ACCESS;
+  let internal = user.isTeam && Boolean(p.data.internal);
   if (p.data.parentId) {
     const parent = await db.editComment.findUnique({ where: { id: p.data.parentId } });
-    if (!parent || parent.versionId !== versionId) return { ok: false, error: "That comment no longer exists" };
+    if (!parent || parent.versionId !== versionId || (!user.isTeam && parent.internal)) return { ok: false, error: "That comment no longer exists" };
+    internal = parent.internal; // replies stay in their thread's audience
   }
   await db.editComment.create({
     data: {
@@ -233,6 +247,7 @@ export async function addComment(versionId: string, input: z.input<typeof Commen
       userId: user.id,
       body: p.data.body,
       parentId: p.data.parentId,
+      internal,
       // Replies take their thread's time.
       timeSec: p.data.parentId ? null : p.data.timeSec,
       // Drawings belong to a moment, so only on a top-level, time-pinned comment.
@@ -248,6 +263,7 @@ export async function setCommentResolved(commentId: string, resolved: boolean): 
   const user = await requireUser();
   const c = await db.editComment.findUnique({ where: { id: commentId }, include: { version: { include: { edit: true } } } });
   if (!c) return { ok: false, error: "That comment no longer exists" };
+  if (!canSeeEdit(user, c.version.edit) || (!user.isTeam && c.internal)) return NO_ACCESS;
   await db.editComment.update({ where: { id: commentId }, data: { resolved, resolvedById: resolved ? user.id : null } });
   revalidate(c.version.edit.clientId);
   return { ok: true };

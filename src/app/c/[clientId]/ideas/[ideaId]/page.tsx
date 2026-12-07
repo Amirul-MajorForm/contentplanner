@@ -7,8 +7,9 @@ import { IdeaDetailView, type DetailIdea } from "@/components/IdeaDetailView";
 
 export async function generateMetadata({ params }: { params: Promise<{ ideaId: string }> }) {
   const { ideaId } = await params;
-  const idea = await getIdea(ideaId);
-  return { title: idea?.title ?? "Idea" };
+  const user = await requireUser();
+  const idea = await getIdea(ideaId, !user.isTeam);
+  return { title: idea && (user.isTeam || idea.sharedWithClient) ? idea.title : "Idea" };
 }
 
 export default async function IdeaPage({
@@ -18,11 +19,12 @@ export default async function IdeaPage({
   params: Promise<{ clientId: string; ideaId: string }>;
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  await requireUser();
+  const user = await requireUser();
   const { clientId, ideaId } = await params;
   const sp = await searchParams;
-  const [idea, team, edits] = await Promise.all([getIdea(ideaId), listTeam(), listEdits(clientId, ideaId)]);
-  if (!idea || idea.clientId !== clientId) notFound();
+  const forClient = !user.isTeam;
+  const [idea, team, edits] = await Promise.all([getIdea(ideaId, forClient), listTeam(), listEdits(clientId, ideaId, forClient)]);
+  if (!idea || idea.clientId !== clientId || (forClient && !idea.sharedWithClient)) notFound();
 
   const detail: DetailIdea = {
     id: idea.id,
@@ -47,7 +49,18 @@ export default async function IdeaPage({
     cutCount: edits.length,
     edits,
     storageOn: storageMode() !== "off",
+    sharedWithClient: idea.sharedWithClient,
+    clientDecision: idea.clientDecision,
+    clientDecidedAt: idea.clientDecidedAt?.toISOString() ?? null,
+    clientDecidedBy: idea.clientDecidedBy?.name ?? null,
+    comments: idea.comments.map((c) => ({
+      id: c.id,
+      body: c.body,
+      internal: c.internal,
+      createdAt: c.createdAt.toISOString(),
+      user: { id: c.user.id, name: c.user.name, isClient: c.user.role === "client" },
+    })),
   };
   const tab = sp.tab === "shots" || sp.tab === "cuts" ? sp.tab : "brief";
-  return <IdeaDetailView idea={detail} team={team} initialTab={tab} />;
+  return <IdeaDetailView idea={detail} team={team} initialTab={tab} viewer={{ id: user.id, isTeam: user.isTeam }} />;
 }

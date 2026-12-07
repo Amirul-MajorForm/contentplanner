@@ -18,18 +18,22 @@ export type IdeaListItem = {
   pass: number;
   comments: number;
   refs: number;
+  sharedWithClient: boolean;
+  clientDecision: "approved" | "changes_requested" | null;
+  hook: string | null;
 };
 
-export async function listIdeas(clientId: string): Promise<IdeaListItem[]> {
+/** `forClient`: only ideas shared with the client, counting only comments they can see. */
+export async function listIdeas(clientId: string, forClient = false): Promise<IdeaListItem[]> {
   const rows = await db.idea.findMany({
-    where: { clientId },
+    where: { clientId, ...(forClient ? { sharedWithClient: true, stage: { not: "archived" } } : {}) },
     orderBy: { createdAt: "desc" },
     select: {
       id: true, title: true, format: true, platforms: true, stage: true, notes: true,
-      createdAt: true, voteClosesAt: true, shootDate: true,
+      createdAt: true, voteClosesAt: true, shootDate: true, sharedWithClient: true, clientDecision: true, hook: true,
       owner: { select: { name: true } },
       votes: { select: { value: true } },
-      _count: { select: { comments: true, refs: true } },
+      _count: { select: { comments: forClient ? { where: { internal: false } } : true, refs: true } },
     },
   });
   return rows.map((r) => ({
@@ -47,13 +51,22 @@ export async function listIdeas(clientId: string): Promise<IdeaListItem[]> {
     pass: r.votes.filter((v) => v.value === "pass").length,
     comments: r._count.comments,
     refs: r._count.refs,
+    sharedWithClient: r.sharedWithClient,
+    clientDecision: r.clientDecision,
+    hook: r.hook,
   }));
 }
 
-export async function getIdea(id: string) {
+export async function getIdea(id: string, forClient = false) {
   return db.idea.findUnique({
     where: { id },
     include: {
+      comments: {
+        where: forClient ? { internal: false } : {},
+        orderBy: { createdAt: "asc" },
+        include: { user: { select: { id: true, name: true, role: true } } },
+      },
+      clientDecidedBy: { select: { name: true } },
       owner: { select: { id: true, name: true } },
       refs: { orderBy: { createdAt: "asc" } },
       shots: { orderBy: { position: "asc" }, select: { id: true, title: true, shotType: true, notes: true } },
@@ -68,7 +81,11 @@ export async function listClients() {
   return db.client.findMany({ where: { archived: false }, orderBy: { createdAt: "asc" } });
 }
 
-/** Team members who can own an idea (excludes seeded sample people once real people exist). */
+/** Team members who can own an idea (no client logins). */
 export async function listTeam() {
-  return db.user.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
+  return db.user.findMany({
+    where: { role: { in: ["admin", "member"] }, disabled: false, NOT: { email: { endsWith: "@team.local" } } },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true },
+  });
 }

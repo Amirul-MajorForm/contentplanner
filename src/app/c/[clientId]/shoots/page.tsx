@@ -8,12 +8,12 @@ import { daysFromToday, fmtDay } from "@/lib/dates";
 export const metadata = { title: "Shoots" };
 
 export default async function ShootsPage({ params }: { params: Promise<{ clientId: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const { clientId } = await params;
   const [client, ideas] = await Promise.all([
     db.client.findUnique({ where: { id: clientId }, select: { name: true } }),
     db.idea.findMany({
-      where: { clientId, stage: "confirmed" },
+      where: { clientId, stage: "confirmed", ...(user.isTeam ? {} : { sharedWithClient: true }) },
       orderBy: [{ shootDate: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
       include: { owner: { select: { name: true } }, _count: { select: { shots: true } } },
     }),
@@ -39,7 +39,11 @@ export default async function ShootsPage({ params }: { params: Promise<{ clientI
       <PageHeader title="Shoots" sub={`${client?.name ?? DASH} · confirmed ideas by shoot date`} />
       <div className="content content-narrow">
         {groups.length === 0 && (
-          <div className="card empty">No confirmed ideas yet. Confirm an idea to plan its shoot.</div>
+          <div className="card empty">
+            {user.isTeam
+              ? "No confirmed ideas yet. Confirm an idea to plan its shoot."
+              : "No shoots planned yet. Approved ideas show up here with their shoot dates and shotlists."}
+          </div>
         )}
         {groups.map((g) => (
           <section key={g.label} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -57,7 +61,7 @@ export default async function ShootsPage({ params }: { params: Promise<{ clientI
                   <div className="title">{i.title}</div>
                   <div className="meta">
                     {[
-                      i.owner?.name ?? "No owner",
+                      ...(user.isTeam ? [i.owner?.name ?? "No owner"] : []),
                       i.shootLocation ?? "No location",
                       i._count.shots ? `${done[i.id] ?? 0} of ${i._count.shots} shots done` : "No shotlist yet",
                     ].join(" · ")}

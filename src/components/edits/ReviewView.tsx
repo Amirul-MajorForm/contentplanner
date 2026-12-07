@@ -21,6 +21,7 @@ type Comment = {
   body: string;
   timeSec: number | null;
   annotation: Shape[] | null;
+  internal: boolean;
   resolved: boolean;
   resolvedBy: string | null;
   createdAt: Date;
@@ -30,12 +31,15 @@ type Comment = {
 export type ReviewProps = {
   clientId: string;
   meId: string;
+  /** False for client logins: review, comment and approve only. */
+  isTeam: boolean;
   ideas: { id: string; title: string }[];
   edit: {
     id: string;
     title: string;
     status: EditStatus;
     idea: { id: string; title: string } | null;
+    sharedWithClient: boolean;
     approvedVersionId: string | null;
     approvedAt: Date | null;
     approvedBy: string | null;
@@ -65,7 +69,7 @@ const typing = (t: EventTarget | null, key: string) => {
   return !!el?.closest?.("input, textarea, select, [contenteditable]");
 };
 
-export function ReviewView({ clientId, meId, ideas, edit }: ReviewProps) {
+export function ReviewView({ clientId, meId, isTeam, ideas, edit }: ReviewProps) {
   const router = useRouter();
   const v = edit.version;
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -147,10 +151,14 @@ export function ReviewView({ clientId, meId, ideas, edit }: ReviewProps) {
               <span className="only-desktop">· {v.fileName} · {fmtBytes(v.sizeBytes)}</span>
             </div>
           </div>
-          <button type="button" className="btn only-desktop" onClick={() => setDetails(true)}>Details</button>
-          <button type="button" className="icon-btn alt only-mobile" onClick={() => setDetails(true)} aria-label="Details">
-            <Icon name="menu" size={20} />
-          </button>
+          {isTeam && (
+            <>
+              <button type="button" className="btn only-desktop" onClick={() => setDetails(true)}>Details</button>
+              <button type="button" className="icon-btn alt only-mobile" onClick={() => setDetails(true)} aria-label="Details">
+                <Icon name="menu" size={20} />
+              </button>
+            </>
+          )}
         </div>
         <div className="review-bar">
           <label className="sr-only" htmlFor="version">Version</label>
@@ -163,6 +171,8 @@ export function ReviewView({ clientId, meId, ideas, edit }: ReviewProps) {
               </option>
             ))}
           </select>
+          {isTeam ? (
+          <>
           <label className="sr-only" htmlFor="status">Status</label>
           <select
             id="status"
@@ -185,7 +195,27 @@ export function ReviewView({ clientId, meId, ideas, edit }: ReviewProps) {
           <button type="button" className="btn" disabled={thumbBusy} onClick={setThumb} title="Use the paused frame as this video's thumbnail">
             <Icon name="image" size={14} /> {thumbBusy ? "Saving…" : "Set as thumbnail"}
           </button>
-          {!(edit.status === "approved" && edit.approvedVersionId === v.id) && (
+          {!edit.sharedWithClient && <span className="pill pill-ended" title="Turn on in Details">Hidden from client</span>}
+          </>
+          ) : (
+            <>
+              <span className={`pill pill-${EDIT_STATUS_TONE[status]} review-pill`}>{EDIT_STATUS_LABEL[status]}</span>
+              {isLatest && status !== "changes_requested" && !(edit.status === "approved" && edit.approvedVersionId === v.id) && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={statusRun.pending}
+                  onClick={() => {
+                    setOptimistic("changes_requested");
+                    statusRun.run(() => setEditStatus(edit.id, "changes_requested", v.id), () => document.getElementById("new-comment")?.focus(), "Marked as changes requested. Leave a comment at each moment you'd like changed.");
+                  }}
+                >
+                  Request changes
+                </button>
+              )}
+            </>
+          )}
+          {!(edit.status === "approved" && edit.approvedVersionId === v.id) && (isTeam || isLatest) && (
             <button
               type="button"
               className="btn btn-primary"
@@ -234,6 +264,7 @@ export function ReviewView({ clientId, meId, ideas, edit }: ReviewProps) {
           versionId={v.id}
           meId={meId}
           comments={edit.comments}
+          isTeam={isTeam}
           time={time}
           activeId={activeId}
           onSeek={(c) => {
@@ -536,6 +567,7 @@ function Comments({
   versionId,
   meId,
   comments,
+  isTeam,
   time,
   activeId,
   onSeek,
@@ -550,6 +582,7 @@ function Comments({
   versionId: string;
   meId: string;
   comments: Comment[];
+  isTeam: boolean;
   time: number;
   activeId: string | null;
   onSeek: (c: Comment) => void;
@@ -563,6 +596,7 @@ function Comments({
 }) {
   const [body, setBody] = useState("");
   const [pinTime, setPinTime] = useState(true);
+  const [internal, setInternal] = useState(false);
   const [at, setAt] = useState<number | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const post = useRun();
@@ -597,9 +631,11 @@ function Comments({
           timeSec: pinTime || drawing ? stamp : null,
           parentId: null,
           annotation: drawing ? draft : null,
+          internal: isTeam && internal,
         }),
       () => {
         setBody("");
+        setInternal(false);
         setAt(null);
         setTool(null);
         clearDraft();
@@ -631,7 +667,7 @@ function Comments({
           className="textarea"
           rows={2}
           value={body}
-          placeholder="Leave a comment…"
+          placeholder={internal ? "Team-only note (the client won't see this)…" : "Leave a comment…"}
           onFocus={() => {
             pause();
             if (!drawing) setAt(currentTime());
@@ -671,6 +707,12 @@ function Comments({
             at <span className="tc">{fmtTime(stamp)}</span>
             {drawing && <span className="note">· {draft.length} drawing{draft.length === 1 ? "" : "s"}</span>}
           </label>
+          {isTeam && (
+            <label className="pin" title="Team-only notes are never shown to the client">
+              <input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} />
+              Team only
+            </label>
+          )}
           <button type="submit" className="btn btn-primary" style={{ marginLeft: "auto" }} disabled={post.pending || !body.trim()}>
             {post.pending ? "Posting…" : "Comment"}
           </button>
@@ -720,7 +762,8 @@ function Thread({
     );
 
   return (
-    <article id={`c-${c.id}`} className={`thread ${c.resolved ? "resolved" : ""} ${active ? "active" : ""}`}>
+    <article id={`c-${c.id}`} className={`thread ${c.resolved ? "resolved" : ""} ${active ? "active" : ""} ${c.internal ? "internal" : ""}`}>
+      {c.internal && <span className="internal-tag">Team only</span>}
       <CommentBody c={c} meId={meId} onSeek={c.timeSec != null ? onSeek : undefined} />
       {replies.map((r) => (
         <div key={r.id} className="reply">
@@ -817,6 +860,7 @@ function DetailsSheet({
 }) {
   const [title, setTitle] = useState(edit.title);
   const [ideaId, setIdeaId] = useState(edit.idea?.id ?? "");
+  const [shared, setShared] = useState(edit.sharedWithClient);
   const [confirm, setConfirm] = useState(false);
   const save = useRun();
   const del = useRun();
@@ -830,7 +874,7 @@ function DetailsSheet({
           type="button"
           className="btn btn-primary btn-block"
           disabled={save.pending || !title.trim()}
-          onClick={() => save.run(() => updateEdit(edit.id, { title, ideaId: ideaId || null }), onClose, "Saved")}
+          onClick={() => save.run(() => updateEdit(edit.id, { title, ideaId: ideaId || null, sharedWithClient: shared }), onClose, "Saved")}
         >
           Save
         </button>
@@ -862,6 +906,13 @@ function DetailsSheet({
             ))}
           </ul>
         </div>
+        <label className="card card-pad share-toggle">
+          <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+          <span>
+            <strong>Visible to the client</strong>
+            <span className="note">Their logins can watch, comment and approve. Team-only comments stay hidden either way.</span>
+          </span>
+        </label>
         <div className="field">
           <span className="label">Thumbnail</span>
           <span className="note">

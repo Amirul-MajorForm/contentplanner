@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireTeamPage } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { aiEnabled } from "@/lib/ai";
 import { answersOf, getStrategy, stageProgress } from "@/lib/strategy";
@@ -15,7 +15,7 @@ export default async function StrategyPage({
   params: Promise<{ clientId: string }>;
   searchParams: Promise<{ s?: string }>;
 }) {
-  await requireUser();
+  await requireTeamPage();
   const { clientId } = await params;
   const { s: sec } = await searchParams;
   const client = await db.client.findUnique({ where: { id: clientId }, select: { name: true } });

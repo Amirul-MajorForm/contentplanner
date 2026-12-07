@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { requireTeam } from "@/lib/auth";
 import type { ActionResult } from "./actions";
 
 const NameZ = z.string().trim().min(1, "Give the client a name").max(80, "Keep the name under 80 characters");
 
 export async function createClient(rawName: string): Promise<ActionResult<{ id: string }>> {
-  await requireUser();
+  await requireTeam();
   const parsed = NameZ.safeParse(rawName);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const name = parsed.data.replace(/\s+/g, " ");

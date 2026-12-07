@@ -1,44 +1,32 @@
 import { redirect } from "next/navigation";
-import { auth, authMode } from "@/lib/auth";
+import { currentUser, googleEnabled, setupDone } from "@/lib/auth";
+import { AuthCard } from "@/components/AuthCard";
+import { LoginForm } from "@/components/AuthForms";
 import { signInGoogle } from "../auth-actions";
 
 export const metadata = { title: "Sign in" };
 
 const ERRORS: Record<string, string> = {
-  domain: "That account isn't on the MajorForm team. Sign in with your @majorform.co Google account.",
-  AccessDenied: "That account isn't on the MajorForm team. Sign in with your @majorform.co Google account.",
+  google: "That Google account doesn't have a ContentLab login. Sign in with your email and password, or ask an admin to invite you.",
+  AccessDenied: "That account doesn't have access.",
   Configuration: "Sign-in isn't set up correctly. Check the AUTH_* variables.",
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  if (authMode === "open") redirect("/");
-  const session = await auth();
-  if (session?.user?.id) redirect("/");
+  if (!(await setupDone())) redirect("/setup");
+  if (await currentUser()) redirect("/");
   const sp = await searchParams;
   const error = sp.error ? (ERRORS[sp.error] ?? "Sign-in failed. Try again.") : null;
-
+  const next = sp.callbackUrl?.startsWith("/") ? sp.callbackUrl : "/";
   return (
-    <main className="login">
-      <div className="card login-card">
-        <div className="logo" style={{ padding: 0 }}>
-          <div className="logo-mark" />
-          <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 15 }}>ContentLab</span>
-        </div>
-        <div>
-          <h1>Sign in</h1>
-          <p className="secondary" style={{ margin: "4px 0 0" }}>
-            For the MajorForm team. Sign in with your work Google account.
-          </p>
-        </div>
-        {error && <div className="error-panel">{error}</div>}
-
+    <AuthCard title="Sign in" sub="For the MajorForm team and our clients.">
+      <LoginForm next={next} initialError={error} />
+      {googleEnabled && (
         <form action={signInGoogle}>
-          <input type="hidden" name="next" value={sp.callbackUrl ?? "/"} />
-          <button type="submit" className="btn btn-primary btn-block" style={{ minHeight: 44 }}>
-            Sign in with Google
-          </button>
+          <input type="hidden" name="next" value={next} />
+          <button type="submit" className="btn btn-block" style={{ minHeight: 44 }}>Team: sign in with Google</button>
         </form>
-      </div>
-    </main>
+      )}
+    </AuthCard>
   );
 }

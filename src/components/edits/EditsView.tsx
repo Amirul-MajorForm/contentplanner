@@ -24,6 +24,7 @@ export type EditCardData = {
   durationSec: number | null;
   openComments: number;
   approvedVersion: number | null;
+  sharedWithClient: boolean;
   updatedAt: Date;
 };
 
@@ -52,6 +53,7 @@ export function EditCards({ clientId, edits, showIdea = true }: { clientId: stri
                 {e.status === "approved" && e.approvedVersion && e.approvedVersion !== e.version ? ` (v${e.approvedVersion})` : ""}
               </span>
               {e.openComments > 0 && <span className="pill pill-warn">{e.openComments} open</span>}
+              {!e.sharedWithClient && <span className="pill pill-ended" title="Only the team can see this edit">Hidden from client</span>}
             </div>
             <div className="meta">
               {showIdea && (e.idea ? e.idea.title : "Not linked to an idea")}
@@ -256,12 +258,15 @@ export function EditsView({
   edits,
   ideas,
   storageOn,
+  canUpload: mayUpload = true,
 }: {
   clientId: string;
   clientName: string;
   edits: EditCardData[];
   ideas: { id: string; title: string }[];
   storageOn: boolean;
+  /** False for client logins: they review, the team uploads. */
+  canUpload?: boolean;
 }) {
   const { openDrawer } = useShell();
   const toast = useToast();
@@ -278,7 +283,7 @@ export function EditsView({
     (e) => (status === "all" || e.status === status) && (link === "all" || (link === "linked" ? e.idea : !e.idea)),
   );
   const count = (s: EditStatus) => edits.filter((e) => e.status === s).length;
-  const canUpload = storageOn && !job;
+  const canUpload = mayUpload && storageOn && !job;
 
   // Leaving the page cancels an upload in progress (and cleans up the half-made version).
   useEffect(() => () => abort.current?.abort(), []);
@@ -330,7 +335,7 @@ export function EditsView({
   };
 
   // Drop a video anywhere on the page.
-  const dropProps = storageOn
+  const dropProps = mayUpload && storageOn
     ? {
         onDragEnter: (e: React.DragEvent) => {
           if (!e.dataTransfer.types.includes("Files")) return;
@@ -376,9 +381,11 @@ export function EditsView({
             <h1>Edits &amp; Approvals</h1>
             <div className="sub">{clientName} · videos, versions and review</div>
           </div>
-          <button type="button" className="btn btn-primary" disabled={!canUpload} onClick={() => input.current?.click()}>
-            <Icon name="plus" /> <span className="only-desktop">Upload edit</span><span className="only-mobile">Upload</span>
-          </button>
+          {mayUpload && (
+            <button type="button" className="btn btn-primary" disabled={!canUpload} onClick={() => input.current?.click()}>
+              <Icon name="plus" /> <span className="only-desktop">Upload edit</span><span className="only-mobile">Upload</span>
+            </button>
+          )}
         </div>
         <div className="seg" role="group" aria-label="Filter by status" style={{ marginTop: 12 }}>
           <button type="button" aria-pressed={status === "all"} onClick={() => setStatus("all")}>
@@ -393,7 +400,7 @@ export function EditsView({
         </div>
       </header>
       <div className="content">
-        {!storageOn && (
+        {!storageOn && mayUpload && (
           <div className="banner warn">
             Video storage isn&apos;t set up yet. Add a Railway Storage Bucket and its variables (BUCKET, ENDPOINT, ACCESS_KEY_ID, SECRET_ACCESS_KEY,
             REGION) to the web service to turn on uploads.
@@ -402,7 +409,7 @@ export function EditsView({
         {job ? (
           <UploadProgress job={job} onCancel={() => abort.current?.abort()} />
         ) : (
-          storageOn && (
+          storageOn && mayUpload && (
             <button
               type="button"
               className={`upload-drop${edits.length ? " compact" : ""}${drag ? " drag" : ""}`}
@@ -443,7 +450,11 @@ export function EditsView({
           </div>
         )}
         {edits.length === 0 ? (
-          !storageOn && <div className="card empty">No edits yet.</div>
+          !mayUpload ? (
+            <div className="card empty">No videos to review yet. They&apos;ll appear here when MajorForm shares a cut with you.</div>
+          ) : (
+            !storageOn && <div className="card empty">No edits yet.</div>
+          )
         ) : shown.length === 0 ? (
           <div className="card empty">Nothing matches this filter.</div>
         ) : (

@@ -11,7 +11,7 @@ import { AddClientSheet } from "./AddClientSheet";
 import { signOutAction } from "@/app/auth-actions";
 
 export type ShellClient = { id: string; name: string; accent: Accent };
-export type ShellUser = { id: string; name: string; email: string; open?: boolean };
+export type ShellUser = { id: string; name: string; email: string; isTeam: boolean; isAdmin: boolean };
 
 type ShellCtx = {
   client: ShellClient;
@@ -71,14 +71,14 @@ export function Shell({
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (e.metaKey || e.ctrlKey || e.altKey || t.closest("input, textarea, select, [contenteditable]")) return;
-      if (e.key === "n") {
+      if (e.key === "n" && user.isTeam) {
         e.preventDefault();
         setCapture(true);
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [user.isTeam]);
 
   const base = `/c/${client.id}`;
   const section = pathname.startsWith(`${base}/strategy`)
@@ -87,16 +87,37 @@ export function Shell({
     ? "shoots"
     : pathname.startsWith(`${base}/edits`)
       ? "edits"
-      : "ideas";
+      : pathname.startsWith(`${base}/people`)
+        ? "people"
+        : "ideas";
   const onDetail = pathname.includes("/ideas/") || /\/edits\/[^/]+/.test(pathname);
 
-  const nav = [
-    { id: "strategy", label: "Strategy", icon: "compass", href: `${base}/strategy` },
-    { id: "ideas", label: "Ideas", icon: "bulb", href: base },
-    { id: "calendar", label: "Calendar", icon: "calendar", href: null },
-    { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
-    { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
-  ];
+  // Client logins get their review tabs only.
+  const nav = user.isTeam
+    ? [
+        { id: "strategy", label: "Strategy", icon: "compass", href: `${base}/strategy` },
+        { id: "ideas", label: "Ideas", icon: "bulb", href: base },
+        { id: "calendar", label: "Calendar", icon: "calendar", href: null },
+        { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
+        { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
+      ]
+    : [
+        { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
+        { id: "ideas", label: "Ideas", icon: "bulb", href: base },
+        { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
+      ];
+  const bottom = user.isTeam
+    ? [
+        { id: "strategy", label: "Strategy", icon: "compass", href: `${base}/strategy` },
+        { id: "ideas", label: "Ideas", icon: "bulb", href: base },
+        { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
+        { id: "edits", label: "Edits", icon: "video", href: `${base}/edits` },
+      ]
+    : [
+        { id: "edits", label: "Edits", icon: "video", href: `${base}/edits` },
+        { id: "ideas", label: "Ideas", icon: "bulb", href: base },
+        { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
+      ];
 
   return (
     <Ctx.Provider
@@ -120,7 +141,8 @@ export function Shell({
               </button>
             </div>
             <div>
-              <div className="sb-label">Client</div>
+              <div className="sb-label">{user.isTeam ? "Client" : "Brand"}</div>
+              {user.isTeam ? (
               <div className="sb-select-wrap">
                 <label htmlFor="client-switch" className="sr-only">
                   Client
@@ -147,6 +169,9 @@ export function Shell({
                 </select>
                 <Icon name="down" size={16} />
               </div>
+              ) : (
+                <div className="sb-brand">{client.name}</div>
+              )}
             </div>
             <nav>
               <div className="sb-label">Main menu</div>
@@ -173,45 +198,39 @@ export function Shell({
               </div>
             </nav>
             <div className="sb-bottom">
+              {user.isTeam && (
+                <Link href={`${base}/people`} className="nav-item" aria-current={section === "people" ? "page" : undefined}>
+                  <Icon name="users" />
+                  People
+                </Link>
+              )}
               <button type="button" className="nav-item" onClick={toggle}>
                 <Icon name={theme === "dark" ? "sun" : "moon"} />
                 {theme === "dark" ? "Light mode" : "Dark mode"}
               </button>
-              {!user.open && (
               <form action={signOutAction}>
                 <button type="submit" className="nav-item" title={user.email}>
                   <Icon name="logout" />
                   Sign out <span style={{ marginLeft: "auto", fontSize: 12 }}>{user.name.split(" ")[0]}</span>
                 </button>
               </form>
-              )}
             </div>
           </aside>
 
           <div className="main">{children}</div>
 
           {!onDetail && (
-            <nav className="bottom-nav" aria-label="Sections">
-              <Link href={`${base}/strategy`} aria-current={section === "strategy" ? "page" : undefined}>
-                <Icon name="compass" size={22} />
-                Strategy
-              </Link>
-              <Link href={base} aria-current={section === "ideas" ? "page" : undefined}>
-                <Icon name="bulb" size={22} />
-                Ideas
-              </Link>
-              <Link href={`${base}/shoots`} aria-current={section === "shoots" ? "page" : undefined}>
-                <Icon name="camera" size={22} />
-                Shoots
-              </Link>
-              <Link href={`${base}/edits`} aria-current={section === "edits" ? "page" : undefined}>
-                <Icon name="video" size={22} />
-                Edits
-              </Link>
+            <nav className={`bottom-nav${bottom.length === 3 ? " three" : ""}`} aria-label="Sections">
+              {bottom.map((b) => (
+                <Link key={b.id} href={b.href} aria-current={section === b.id ? "page" : undefined}>
+                  <Icon name={b.icon} size={22} />
+                  {b.label}
+                </Link>
+              ))}
             </nav>
           )}
 
-          {capture && <QuickCapture onClose={() => setCapture(false)} />}
+          {capture && user.isTeam && <QuickCapture onClose={() => setCapture(false)} />}
           {addClient && <AddClientSheet onClose={() => setAddClient(false)} />}
         </div>
       </ToastProvider>

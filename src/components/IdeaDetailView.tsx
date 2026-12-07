@@ -9,6 +9,7 @@ import { useShell } from "./Shell";
 import { useToast } from "./Toast";
 import { EditCards, type EditCardData } from "./edits/EditsView";
 import { UploadSheet } from "./edits/UploadSheet";
+import { ClientBrief, DecisionCard, IdeaComments, ShareCard, type IdeaComment } from "./IdeaCollab";
 import {
   DASH,
   FORMATS,
@@ -45,6 +46,11 @@ export type DetailIdea = {
   storageOn: boolean;
   shots: { id: string; title: string; shotType: string | null; notes: string | null }[];
   premise: { id: string; score: number | null } | null;
+  sharedWithClient: boolean;
+  clientDecision: "approved" | "changes_requested" | null;
+  clientDecidedAt: string | null;
+  clientDecidedBy: string | null;
+  comments: IdeaComment[];
 };
 
 type Tab = "brief" | "shots" | "cuts";
@@ -53,10 +59,13 @@ export function IdeaDetailView({
   idea: serverIdea,
   team,
   initialTab,
+  viewer,
 }: {
   idea: DetailIdea;
   team: { id: string; name: string }[];
   initialTab: Tab;
+  /** Client logins get a read-only brief with approve / request changes. */
+  viewer: { id: string; isTeam: boolean };
 }) {
   const { client } = useShell();
   const toast = useToast();
@@ -92,7 +101,8 @@ export function IdeaDetailView({
     save({ stage: s }, () => setStage(idea.id, s), `Moved to ${STAGE_LABEL[s]}`);
   };
 
-  const backHref = `/c/${client.id}${idea.stage !== "idea" ? `?stage=${idea.stage}` : ""}`;
+  const isTeam = viewer.isTeam;
+  const backHref = isTeam ? `/c/${client.id}${idea.stage !== "idea" ? `?stage=${idea.stage}` : ""}` : `/c/${client.id}`;
 
   return (
     <>
@@ -104,17 +114,26 @@ export function IdeaDetailView({
           <div className="header-title detail-head-title">
             <h1 title={idea.title}>{idea.title}</h1>
             <div className="sub" style={{ marginTop: 4 }}>
-              <button
-                type="button"
-                className={`pill pill-${STAGE_TONE[idea.stage]}`}
-                onClick={() => setStageSheet(true)}
-                aria-haspopup="dialog"
-                title="Change stage"
-              >
-                {STAGE_LABEL[idea.stage]} <Icon name="down" size={12} />
-              </button>
+              {isTeam ? (
+                <button
+                  type="button"
+                  className={`pill pill-${STAGE_TONE[idea.stage]}`}
+                  onClick={() => setStageSheet(true)}
+                  aria-haspopup="dialog"
+                  title="Change stage"
+                >
+                  {STAGE_LABEL[idea.stage]} <Icon name="down" size={12} />
+                </button>
+              ) : idea.clientDecision === "approved" ? (
+                <span className="pill pill-live">Approved</span>
+              ) : idea.clientDecision === "changes_requested" ? (
+                <span className="pill pill-paused">Changes requested</span>
+              ) : (
+                <span className="pill pill-scheduled">Your call</span>
+              )}
               <span>
-                {FORMAT_LABEL[idea.format]} · {platformsText(idea.platforms)} · Owner {idea.ownerName ?? DASH}
+                {FORMAT_LABEL[idea.format]} · {platformsText(idea.platforms)}
+                {isTeam ? ` · Owner ${idea.ownerName ?? DASH}` : ""}
               </span>
             </div>
           </div>
@@ -145,8 +164,15 @@ export function IdeaDetailView({
       </header>
 
       <div className="content content-narrow">
-        {tab === "brief" && (
+        {tab === "brief" && !isTeam && (
           <div id="panel-brief" role="tabpanel" style={{ display: "contents" }}>
+            <DecisionCard idea={idea} />
+            <ClientBrief idea={idea} />
+          </div>
+        )}
+        {tab === "brief" && isTeam && (
+          <div id="panel-brief" role="tabpanel" style={{ display: "contents" }}>
+            <ShareCard idea={idea} />
             {idea.premise && (
               <div className="banner info">
                 From the strategy premise board{idea.premise.score != null ? ` · critic ${idea.premise.score}/50` : ""}
@@ -324,29 +350,35 @@ export function IdeaDetailView({
                 ))}
               </tbody>
             </table>
-            <p className="note" style={{ margin: "10px 0 0" }}>Drafted from the strategy premise. Ticking off shots on set arrives in phase 2.</p>
+            {isTeam && <p className="note" style={{ margin: "10px 0 0" }}>Drafted from the strategy premise. Ticking off shots on set arrives in phase 2.</p>}
           </div>
         )}
         {tab === "shots" && idea.shots.length === 0 && (
           <div id="panel-shots" role="tabpanel" className="card empty">
-            {idea.stage === "confirmed" || idea.stage === "posted"
-              ? "Shotlists are coming in the next update (phase 2)."
-              : "Confirm this idea to start a shotlist."}
+            {!isTeam
+              ? "No shotlist yet. MajorForm will add one before the shoot."
+              : idea.stage === "confirmed" || idea.stage === "posted"
+                ? "Shotlists are coming in the next update (phase 2)."
+                : "Confirm this idea to start a shotlist."}
           </div>
         )}
+
+        {tab !== "cuts" && <IdeaComments ideaId={idea.id} comments={idea.comments} viewer={viewer} shared={idea.sharedWithClient} />}
 
         {tab === "cuts" && (
           <div id="panel-cuts" role="tabpanel" style={{ display: "contents" }}>
             <div className="row" style={{ justifyContent: "space-between" }}>
               <span className="note">Videos for this idea. Each keeps its versions and timecoded comments.</span>
-              <button type="button" className="btn btn-primary" disabled={!idea.storageOn} onClick={() => setUploadOpen(true)}>
-                <Icon name="plus" /> Upload edit
-              </button>
+              {isTeam && (
+                <button type="button" className="btn btn-primary" disabled={!idea.storageOn} onClick={() => setUploadOpen(true)}>
+                  <Icon name="plus" /> Upload edit
+                </button>
+              )}
             </div>
             {idea.edits.length ? (
               <EditCards clientId={idea.clientId} edits={idea.edits} showIdea={false} />
             ) : (
-              <div className="card empty">No edits yet. Upload a cut to start the review.</div>
+              <div className="card empty">{isTeam ? "No edits yet. Upload a cut to start the review." : "No videos for this idea yet."}</div>
             )}
             {uploadOpen && (
               <UploadSheet clientId={idea.clientId} ideas={[{ id: idea.id, title: idea.title }]} defaultIdeaId={idea.id} onClose={() => setUploadOpen(false)} />

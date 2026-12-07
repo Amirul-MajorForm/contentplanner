@@ -8,13 +8,13 @@ import { EditsView } from "@/components/edits/EditsView";
 export const metadata = { title: "Edits & Approvals" };
 
 export default async function EditsPage({ params }: { params: Promise<{ clientId: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const { clientId } = await params;
   const client = await db.client.findUnique({ where: { id: clientId }, select: { name: true } });
   if (!client) notFound();
   const [edits, ideas] = await Promise.all([
-    listEdits(clientId),
-    db.idea.findMany({ where: { clientId, stage: { not: "archived" } }, orderBy: { updatedAt: "desc" }, select: { id: true, title: true } }),
+    listEdits(clientId, undefined, !user.isTeam),
+    db.idea.findMany({ where: { clientId, stage: { not: "archived" }, ...(user.isTeam ? {} : { sharedWithClient: true }) }, orderBy: { updatedAt: "desc" }, select: { id: true, title: true } }),
   ]);
-  return <EditsView clientId={clientId} clientName={client.name} edits={edits} ideas={ideas} storageOn={storageMode() !== "off"} />;
+  return <EditsView clientId={clientId} clientName={client.name} edits={edits} ideas={ideas} storageOn={storageMode() !== "off"} canUpload={user.isTeam} />;
 }

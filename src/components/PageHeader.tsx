@@ -3,7 +3,7 @@
 import { Icon } from "./Icon";
 import { useShell } from "./Shell";
 
-export function PageHeader({ title, sub }: { title: string; sub: string }) {
+export function PageHeader({ title, sub, action }: { title: string; sub: string; action?: React.ReactNode }) {
   const { openDrawer } = useShell();
   return (
     <header className="header">
@@ -15,6 +15,7 @@ export function PageHeader({ title, sub }: { title: string; sub: string }) {
           <h1>{title}</h1>
           <div className="sub">{sub}</div>
         </div>
+        {action}
       </div>
     </header>
   );

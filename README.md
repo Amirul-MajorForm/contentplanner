@@ -26,7 +26,7 @@ npm run db:seed             # client list, no ideas (adds only missing clients)
 npm run dev
 ```
 
-Open http://localhost:3000. With `AUTH_GOOGLE_ID` empty the app runs in **open preview mode** (no sign-in).
+Open the setup link that `npm run db:seed` prints ("First-time setup") to create the first admin, then sign in at http://localhost:3000/login.
 
 Add clients from the client switcher in the sidebar ("+ Add client…"), or list them in `prisma/seed.ts`, which adds missing names on the next deploy.
 
@@ -40,28 +40,27 @@ See `.env.example` for the full list with comments.
 |---|---|---|
 | `DATABASE_URL` | Phase 1 | Railway: `${{Postgres.DATABASE_URL}}` |
 | `ANTHROPIC_API_KEY` | Strategy | Turns on generation in the Strategy tab (Claude). Without it, discovery and the evidence bank still work |
-| `AUTH_SECRET` | Phase 1 | `npx auth secret` or `openssl rand -base64 32` |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Optional | Google OAuth web client. When set, sign-in is required |
-| `ALLOWED_EMAILS` | Optional | Comma-separated exceptions to the `@majorform.co` rule (freelancers) |
-| `AUTH_TRUST_HOST` | Phase 1 | `true` on Railway |
-| `APP_URL` | Phase 1 | Public URL, e.g. `https://content.majorform.co` |
+| `AUTH_SECRET` | Recommended | `npx auth secret` or `openssl rand -base64 32`. Signs sessions and the setup code. If empty, derived from `DATABASE_URL` |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Optional | Adds "Continue with Google" for team members who already have an account |
+| `APP_URL` | Phase 1 | Public URL, e.g. `https://content.majorform.co`. Used in invite links |
 | `BUCKET`, `ENDPOINT`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `REGION` | Edits | Railway Storage Bucket credentials (variable references). Turns on video uploads |
 | `S3_FORCE_PATH_STYLE` | Optional | `true` only if the bucket host needs path-style URLs |
 | `LOCAL_STORAGE_DIR` | Dev only | Store uploads on disk instead of a bucket, e.g. `./.uploads` |
 
-The first real person to sign in becomes `admin`; everyone after is `member`.
+### Accounts and roles
 
-### Sign-in modes
+Everyone has their own login (email + password). There is no public access.
 
-**Open preview mode (current):** while `AUTH_GOOGLE_ID` is empty there is no sign-in. Anyone with the URL can view and edit, and everything is attributed to one shared "MajorForm team" user. Don't put real client plans in until Google sign-in is on.
+| Role | Sees | Can |
+|---|---|---|
+| **Admin** | Every brand and tab, plus People | Everything, including inviting team members and changing roles |
+| **Team member** | Every brand and tab, plus People | Everything except managing team accounts. Can invite and manage client logins |
+| **Client** | Their own brand only: Edits & Approvals, Ideas, Shoots | Comment, approve or request changes on edits and shared ideas |
 
-**Google mode:** set `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` (plus `AUTH_SECRET`) and the app requires a `@majorform.co` Google account (or one listed in `ALLOWED_EMAILS`).
-
-### Google sign-in (later)
-
-1. Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID → Web application.
-2. Authorised redirect URI: `{APP_URL}/api/auth/callback/google` (add `http://localhost:3000/api/auth/callback/google` for local).
-3. OAuth consent screen: set it to **Internal** if the Google Workspace is majorform.co. The app also checks the email domain on every sign-in.
+- **First admin:** on start, while no admin exists, the server logs print a "First-time setup" link (`/setup?code=...`). Open it to create the admin account. The link stops working once an admin exists.
+- **Inviting:** People (sidebar) → Invite. The app makes a sign-in link (valid 14 days) for you to send by email or chat; the person opens it and chooses a password. Use Manage → "New sign-in link" for forgotten passwords, and "Turn off access" to lock someone out.
+- **What clients see:** ideas only when "Share with client" is on (off by default); edits unless "Visible to the client" is turned off in the edit's Details (on by default). Comments marked "Team only", notes and owners are never shown to clients. A client approving an idea moves it to Confirmed; asking for changes posts their note as a comment.
+- **Google (optional):** with `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET` set, team members can also sign in with Google, but only with an email that already has an account. Callback URL: `{APP_URL}/api/auth/callback/google`.
 
 ## Deploy to Railway
 
@@ -70,7 +69,7 @@ The first real person to sign in becomes `admin`; everyone after is `member`.
    - build: `npm run build` (runs `prisma generate` + `next build`)
    - start: `npm start` (runs `prisma migrate deploy`, adds any client from `prisma/seed.ts` that is missing, then `next start`)
    - health check: `/api/health` (checks the database)
-3. On the `web` service, set `DATABASE_URL=${{Postgres.DATABASE_URL}}`. That's enough for open preview mode. To require sign-in later, add `AUTH_SECRET`, `AUTH_TRUST_HOST=true`, `APP_URL`, `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`.
+3. On the `web` service, set `DATABASE_URL=${{Postgres.DATABASE_URL}}`. Also add `AUTH_SECRET` and `APP_URL`. After the first deploy, open the service logs, find "First-time setup" and open that link to create the admin.
 4. Generate a Railway domain (Settings → Networking) and put it in `APP_URL` (with Google: also add its callback URL to the OAuth client).
 5. Edits & Approvals: add a **Storage Bucket** (region nearest Singapore) and on `web` add variable references for `BUCKET`, `ENDPOINT`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` and `REGION`. Set `APP_URL` so the app can allow browser uploads to the bucket (CORS is set automatically on first upload). If direct upload is blocked, the browser falls back to uploading through the app. Ask editors for MP4 (H.264) so every phone can play it.
 6. Custom domain `content.majorform.co`: to be confirmed before setup.

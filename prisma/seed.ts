@@ -4,6 +4,7 @@
  * so adding a client is a one-line change here.
  */
 import { PrismaClient } from "@prisma/client";
+import { setupLink } from "../src/lib/secrets";
 
 const db = new PrismaClient();
 
@@ -19,6 +20,14 @@ async function main() {
   const missing = CLIENTS.filter((c) => !existing.has(c.name.toLowerCase()));
   for (const c of missing) await db.client.create({ data: c });
   console.log(missing.length ? `Added clients: ${missing.map((c) => c.name).join(", ")}` : "Seed: all clients present.");
+
+  const admins = await db.user.count({ where: { role: "admin", passwordHash: { not: null } } });
+  if (!admins) {
+    console.log("\n==========================================================");
+    console.log("First-time setup: open this link to create the admin account");
+    console.log(setupLink());
+    console.log("==========================================================\n");
+  }
 }
 
 main()

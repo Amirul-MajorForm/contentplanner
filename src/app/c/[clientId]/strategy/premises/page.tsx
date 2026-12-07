@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireTeamPage } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { aiEnabled } from "@/lib/ai";
 import { getStrategy, stageProgress } from "@/lib/strategy";
@@ -9,7 +9,7 @@ import { PremiseBoard } from "@/components/strategy/PremiseBoard";
 export const metadata = { title: "Premises" };
 
 export default async function PremisesPage({ params }: { params: Promise<{ clientId: string }> }) {
-  await requireUser();
+  await requireTeamPage();
   const { clientId } = await params;
   const client = await db.client.findUnique({ where: { id: clientId }, select: { name: true } });
   if (!client) notFound();

@@ -272,6 +272,8 @@ export function IdeasView({ ideas, initialStage, initialFormat, initialQuery }: 
   );
 }
 
+const CLIENT_TAG = { shared: "Shared with client", approved: "Client approved", changes_requested: "Client wants changes" };
+
 function IdeaRow({ idea: i, clientId, alert }: { idea: IdeaListItem; clientId: string; alert: boolean }) {
   const score = i.keep - i.pass;
   const votes = i.keep + i.pass;
@@ -305,7 +307,10 @@ function IdeaRow({ idea: i, clientId, alert }: { idea: IdeaListItem; clientId: s
         {tag}
       </div>
       <div className="title">{i.title}</div>
-      <div className="meta">{meta.join(" · ")}</div>
+      <div className="meta">
+        {meta.join(" · ")}
+        {i.sharedWithClient && <span className="shared-tag">{CLIENT_TAG[i.clientDecision ?? "shared"]}</span>}
+      </div>
     </Link>
   );
 }

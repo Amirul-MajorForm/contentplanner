@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { requireTeam } from "@/lib/auth";
 import { AiError, generate } from "@/lib/ai";
 import { answeredCount, answersOf, buildContext, getStrategy } from "@/lib/strategy";
 import {
@@ -61,7 +61,7 @@ const ClsZ = z.enum(EVIDENCE_CLASSES);
 
 export async function saveAnswer(clientId: string, qid: number, text: string, cls?: string): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const q = QUESTIONS.find((x) => x.id === qid);
     if (!q) return { ok: false, error: "Unknown question" };
     const c = cls ? ClsZ.safeParse(cls) : null;
@@ -97,7 +97,7 @@ export async function saveAnswer(clientId: string, qid: number, text: string, cl
 
 export async function askFollowUp(clientId: string, qid: number): Promise<ActionResult<{ question: string | null }>> {
   return run<{ question: string | null }>(async () => {
-    await requireUser();
+    await requireTeam();
     const q = QUESTIONS.find((x) => x.id === qid);
     if (!q) return { ok: false, error: "Unknown question" };
     const { clientName, s } = await load(clientId);
@@ -123,7 +123,7 @@ export async function askFollowUp(clientId: string, qid: number): Promise<Action
 
 export async function saveFollowUp(clientId: string, qid: number, idx: number, answer: string | null): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const s = await getStrategy(clientId);
     const answers = answersOf(s);
     const list = [...(answers[qid]?.followUps ?? [])];
@@ -150,7 +150,7 @@ const EvidenceInZ = z.object({
 
 export async function addEvidence(clientId: string, input: z.input<typeof EvidenceInZ>): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const p = EvidenceInZ.safeParse(input);
     if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Check the form" };
     const s = await getStrategy(clientId);
@@ -171,7 +171,7 @@ const EvidenceFieldZ = z.discriminatedUnion("field", [
 
 export async function updateEvidence(id: string, field: string, value: string): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const p = EvidenceFieldZ.safeParse({ field, value });
     if (!p.success) return { ok: false, error: "Unknown value" };
     const e = await db.evidence.update({
@@ -186,7 +186,7 @@ export async function updateEvidence(id: string, field: string, value: string): 
 
 export async function deleteEvidence(id: string): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const e = await db.evidence.findUnique({ where: { id }, include: { strategy: true } });
     if (!e) return { ok: true };
     if (e.questionId) return { ok: false, error: "This comes from a discovery answer. Edit the answer instead." };
@@ -202,7 +202,7 @@ export async function deleteEvidence(id: string): Promise<ActionResult> {
 
 export async function generateAudience(clientId: string, notes?: string): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const { clientName, s } = await load(clientId);
     if (answeredCount(answersOf(s)) < MIN_ANSWERS)
       return { ok: false, error: `Answer at least ${MIN_ANSWERS} discovery questions first` };
@@ -222,7 +222,7 @@ export async function generateAudience(clientId: string, notes?: string): Promis
 
 export async function generatePositioning(clientId: string, notes?: string): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const { clientName, s } = await load(clientId);
     if (!s.audienceApprovedAt) return { ok: false, error: "Approve the audience first" };
     const out = await generate({
@@ -246,7 +246,7 @@ export async function generatePositioning(clientId: string, notes?: string): Pro
 
 export async function generatePillars(clientId: string, notes?: string): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const { clientName, s } = await load(clientId);
     if (!s.positioningApprovedAt) return { ok: false, error: "Approve a positioning first" };
     const out = await generate({
@@ -267,7 +267,7 @@ const SectionZ = z.enum(["audience", "positioning", "pillars"]);
 
 export async function approveSection(clientId: string, section: string, choice?: number): Promise<ActionResult> {
   return run(async () => {
-    const user = await requireUser();
+    const user = await requireTeam();
     const sec = SectionZ.safeParse(section);
     if (!sec.success) return { ok: false, error: "Unknown section" };
     const s = await getStrategy(clientId);
@@ -318,7 +318,7 @@ export async function approveSection(clientId: string, section: string, choice?:
 /** Reopening a section also reopens everything that depends on it. */
 export async function reopenSection(clientId: string, section: string): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const sec = SectionZ.safeParse(section);
     if (!sec.success) return { ok: false, error: "Unknown section" };
     const data: Prisma.StrategyUpdateInput =
@@ -335,7 +335,7 @@ export async function reopenSection(clientId: string, section: string): Promise<
 
 export async function choosePositioning(clientId: string, choice: number): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const s = await getStrategy(clientId);
     if (s.positioningApprovedAt) return { ok: false, error: "Reopen positioning to change the choice" };
     await db.strategy.update({ where: { id: s.id }, data: { positioningChoice: choice } });
@@ -356,7 +356,7 @@ Never fabricate events, results or quotes; build on the evidence and say which c
 
 export async function generatePremises(clientId: string, notes?: string): Promise<ActionResult<{ count: number }>> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const { clientName, s } = await load(clientId);
     if (!s.pillarsApprovedAt) return { ok: false, error: "Approve the pillars first" };
     const existing = await db.premise.findMany({ where: { strategyId: s.id }, select: { title: true, premise: true } });
@@ -408,7 +408,7 @@ function premiseText(p: { title: string; premise: string; pillar: string; object
 
 export async function critiquePremise(id: string): Promise<ActionResult<{ score: number }>> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const { p, clientName, s } = await loadPremise(id);
     // The critic sees the client context and the draft only: no ideator rationale beyond the premise itself.
     const out = await generate({
@@ -440,7 +440,7 @@ export async function critiquePremise(id: string): Promise<ActionResult<{ score:
 
 export async function refinePremise(id: string, notes: string): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const { p, clientName, s } = await loadPremise(id);
     if (p.status === "sent") return { ok: false, error: "This premise is already in Ideas" };
     const c = p.critique as Critique | null;
@@ -465,7 +465,7 @@ export async function refinePremise(id: string, notes: string): Promise<ActionRe
 
 export async function craftPremise(id: string): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const { p, clientName, s } = await loadPremise(id);
     const out = await generate({
       module: `Module: Craft (storytelling and communications). Use a flexible arc for short video: entry (0-4s, why should I care), stakes (4-12s), progression (12-28s), payoff (28-40s), landing (40-45s). Aim for 85 to 100 spoken words for 45 seconds. For carousels, beats are slides and the script is slide copy; for statics, one strong visual and line. Causal storytelling: every beat reveals information, raises stakes, shows character, changes understanding or progresses to resolution. The hook must match the actual story. One central takeaway, concrete spoken language, no internal strategy in the VO, no end card. CTA only if it fits the objective. Shotlist rows: visual action, shot type (Human, Close up, B-roll, Wide, Product, Screen, other), spoken line. List anything that must be verified with the client before filming.`,
@@ -482,7 +482,7 @@ export async function craftPremise(id: string): Promise<ActionResult> {
 
 export async function setPremiseRejected(id: string, rejected: boolean): Promise<ActionResult> {
   return run(async () => {
-    await requireUser();
+    await requireTeam();
     const p = await db.premise.findUnique({ where: { id } });
     if (!p) return { ok: false, error: "That premise no longer exists" };
     if (p.status === "sent") return { ok: false, error: "This premise is already in Ideas" };
@@ -500,7 +500,7 @@ const SendZ = z.object({
 
 export async function sendPremiseToIdeas(id: string, input: z.input<typeof SendZ>): Promise<ActionResult<{ ideaId: string }>> {
   return run(async () => {
-    const user = await requireUser();
+    const user = await requireTeam();
     const parsed = SendZ.safeParse(input);
     if (!parsed.success) return { ok: false, error: "Check the format and platforms" };
     const p = await db.premise.findUnique({ where: { id } });

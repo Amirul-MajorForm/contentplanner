@@ -20,12 +20,12 @@ export default async function EditReviewPage({
   const user = await requireUser();
   const { clientId, editId } = await params;
   const { v } = await searchParams;
-  const edit = await getEditForReview(editId, v ? Number(v) : undefined);
+  const edit = await getEditForReview(editId, v ? Number(v) : undefined, !user.isTeam);
   if (!edit || edit.clientId !== clientId) notFound();
   const ideas = await db.idea.findMany({
-    where: { clientId, stage: { not: "archived" } },
+    where: { clientId, stage: { not: "archived" }, ...(user.isTeam ? {} : { sharedWithClient: true }) },
     orderBy: { updatedAt: "desc" },
     select: { id: true, title: true },
   });
-  return <ReviewView clientId={clientId} meId={user.id} ideas={ideas} edit={edit} />;
+  return <ReviewView clientId={clientId} meId={user.id} isTeam={user.isTeam} ideas={ideas} edit={edit} />;
 }
