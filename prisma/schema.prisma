@@ -207,9 +207,15 @@ model Shot {
   notes         String?
   durationSec   Int?
   location      String?
+  /// Link to a Google Drive folder or reference file
+  refUrl        String?
+  comments      String?
+  /// Shot done on set
   done          Boolean   @default(false)
   doneAt        DateTime?
   doneById      String?
+  voDone        Boolean   @default(false)
+  editDone      Boolean   @default(false)
   frameioLinkId String?
 
   idea        Idea         @relation(fields: [ideaId], references: [id], onDelete: Cascade)

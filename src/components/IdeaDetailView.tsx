@@ -1,5 +1,7 @@
 "use client";
 
+import type { ShotRow } from "@/app/shot-actions";
+import { ShotList } from "./ShotList";
 import Link from "next/link";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import type { Format, Platform, Stage } from "@prisma/client";
@@ -46,7 +48,7 @@ export type DetailIdea = {
   cutCount: number;
   edits: EditCardData[];
   storageOn: boolean;
-  shots: { id: string; title: string; shotType: string | null; notes: string | null }[];
+  shots: ShotRow[];
   premise: { id: string; score: number | null } | null;
   sharedWithClient: boolean;
   clientDecision: "approved" | "changes_requested" | null;
@@ -166,7 +168,7 @@ export function IdeaDetailView({
         </div>
       </header>
 
-      <div className="content content-narrow">
+      <div className={`content ${tab === "shots" ? "content-shots" : "content-narrow"}`}>
         {tab === "brief" && !isTeam && (
           <div id="panel-brief" role="tabpanel" style={{ display: "contents" }}>
             <DecisionCard idea={idea} />
@@ -342,28 +344,14 @@ export function IdeaDetailView({
           </div>
         )}
 
-        {tab === "shots" && idea.shots.length > 0 && (
-          <div id="panel-shots" role="tabpanel" className="card card-pad" style={{ overflowX: "auto" }}>
-            <table className="shot-table">
-              <thead>
-                <tr><th>#</th><th>Shot</th><th>Type</th><th>VO</th></tr>
-              </thead>
-              <tbody>
-                {idea.shots.map((s, i) => (
-                  <tr key={s.id}><td>{i + 1}</td><td>{s.title}</td><td>{s.shotType}</td><td>{s.notes}</td></tr>
-                ))}
-              </tbody>
-            </table>
-            {isTeam && <p className="note" style={{ margin: "10px 0 0" }}>Drafted from the strategy premise. Ticking off shots on set arrives in phase 2.</p>}
+        {tab === "shots" && (idea.shots.length > 0 || (isTeam && (idea.stage === "confirmed" || idea.stage === "posted"))) && (
+          <div id="panel-shots" role="tabpanel" className="card card-pad">
+            <ShotList ideaId={idea.id} shots={idea.shots} canEdit={isTeam} />
           </div>
         )}
-        {tab === "shots" && idea.shots.length === 0 && (
+        {tab === "shots" && idea.shots.length === 0 && !(isTeam && (idea.stage === "confirmed" || idea.stage === "posted")) && (
           <div id="panel-shots" role="tabpanel" className="card empty">
-            {!isTeam
-              ? "No shotlist yet. MajorForm will add one before the shoot."
-              : idea.stage === "confirmed" || idea.stage === "posted"
-                ? "Shotlists are coming in the next update (phase 2)."
-                : "Confirm this idea to start a shotlist."}
+            {!isTeam ? "No shotlist yet. MajorForm will add one before the shoot." : "Confirm this idea to start a shotlist."}
           </div>
         )}
 

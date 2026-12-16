@@ -71,7 +71,10 @@ export async function getIdea(id: string, forClient = false) {
       clientDecidedBy: { select: { name: true } },
       owner: { select: { id: true, name: true } },
       refs: { orderBy: { createdAt: "asc" } },
-      shots: { orderBy: { position: "asc" }, select: { id: true, title: true, shotType: true, notes: true } },
+      shots: {
+        orderBy: { position: "asc" },
+        select: { id: true, title: true, shotType: true, notes: true, location: true, refUrl: true, comments: true, done: true, voDone: true, editDone: true },
+      },
       premise: { select: { id: true, score: true } },
       _count: { select: { shots: true, frameioLinks: true, comments: true } },
     },
