@@ -84,6 +84,8 @@ export function buildContext(
       const d = x.digest as SocialDigest;
       out.push(`\n### ${x.platform === "tiktok" ? "TikTok" : "Instagram"}${x.handle ? ` @${x.handle}` : ""}`);
       out.push(`Account: ${d.account}\nSummary: ${d.summary}\nVoice today: ${d.voice}`);
+      if (d.hooksAndCopy) out.push(`Hooks and copy: ${d.hooksAndCopy}`);
+      if (d.whitespace) out.push(`Open positioning space: ${d.whitespace}`);
       if (d.working.length) out.push("Working:\n" + d.working.map((w) => `- ${w.finding} (${w.proof})`).join("\n"));
       if (d.notWorking.length) out.push("Not working:\n" + d.notWorking.map((w) => `- ${w.finding} (${w.proof})`).join("\n"));
       if (d.audienceSignals.length) out.push("Audience signals:\n" + d.audienceSignals.map((a) => `- ${a}`).join("\n"));

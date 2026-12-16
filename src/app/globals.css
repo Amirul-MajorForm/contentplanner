@@ -1840,3 +1840,4 @@ body { font-size: 14px; line-height: var(--lh-text); }
 .soc-col ul, .soc-more ul { margin: 4px 0 0; padding-left: 18px; line-height: var(--lh-text); }
 .soc-more summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
 .soc-more p { margin: 4px 0 0; }
+.soc-white { margin: 4px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--accent-light); color: var(--text-primary); line-height: var(--lh-text); }

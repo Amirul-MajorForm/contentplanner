@@ -159,6 +159,12 @@ function SocialCard({ item: x, busy, canAnalyse, onAnalyse, clientId }: { item: 
           <p className="soc-summary">{d.summary}</p>
           <p className="note">{d.account}</p>
 
+          {d.whitespace && (
+            <p className="soc-white">
+              <b>Open space:</b> {d.whitespace}
+            </p>
+          )}
+
           <h4 className="soc-h">Opportunity areas</h4>
           <ul className="soc-opps">
             {opps.map((o, i) => (
@@ -187,7 +193,7 @@ function SocialCard({ item: x, busy, canAnalyse, onAnalyse, clientId }: { item: 
           </div>
 
           <details className="soc-more">
-            <summary>Audience signals, voice and gaps</summary>
+            <summary>Audience signals, voice, hooks and gaps</summary>
             {d.audienceSignals.length > 0 && (
               <>
                 <h4 className="soc-h">Audience signals</h4>
@@ -196,6 +202,12 @@ function SocialCard({ item: x, busy, canAnalyse, onAnalyse, clientId }: { item: 
             )}
             <h4 className="soc-h">Voice today</h4>
             <p>{d.voice}</p>
+            {d.hooksAndCopy && (
+              <>
+                <h4 className="soc-h">Hooks and copy</h4>
+                <p>{d.hooksAndCopy}</p>
+              </>
+            )}
             {d.gaps.length > 0 && (
               <>
                 <h4 className="soc-h">Worth checking</h4>

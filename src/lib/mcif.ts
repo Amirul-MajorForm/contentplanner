@@ -306,6 +306,8 @@ export const SocialDigestZ = z.object({
   notWorking: z.array(FindingZ).describe("What underperforms or wastes effort"),
   audienceSignals: z.array(z.string()).describe("What comments, saves, shares and audience data say about who is watching and what they want"),
   voice: z.string().describe("How the account sounds and looks today"),
+  hooksAndCopy: z.string().describe("Which hooks, captions and calls to action work or fall flat, and the fix"),
+  whitespace: z.string().describe("The open positioning space versus similar accounts, if the export shows it, else empty"),
   opportunities: z.array(
     z.object({
       area: z.string().describe("A content area or approach worth doing more of, or starting"),
