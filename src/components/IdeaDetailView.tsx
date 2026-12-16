@@ -149,7 +149,7 @@ export function IdeaDetailView({
               ) : idea.clientDecision === "changes_requested" ? (
                 <span className="pill pill-paused">Changes requested</span>
               ) : (
-                <span className="pill pill-scheduled">Your call</span>
+                <span className="pill pill-scheduled">For your action</span>
               )}
               <span>
                 {FORMAT_LABEL[idea.format]} · {platformsText(idea.platforms)}

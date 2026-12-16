@@ -128,6 +128,8 @@ export function Shell({
     ? "documents"
     : pathname.startsWith(`${base}/brand`)
     ? "brand"
+    : pathname.startsWith(`${base}/home`)
+    ? "home"
     : pathname.startsWith(`${base}/edits`)
       ? "edits"
       : pathname.startsWith(`${base}/people`)
@@ -149,9 +151,10 @@ export function Shell({
         { id: "feed", label: "Feed preview", icon: "grid", href: `${base}/feed` },
       ]
     : [
-        { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
+        { id: "home", label: "Home", icon: "home", href: `${base}/home` },
         { id: "ideas", label: "Ideas", icon: "bulb", href: base },
         { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
+        { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
         { id: "brand", label: "Brand kit", icon: "palette", href: `${base}/brand` },
         { id: "documents", label: "Documents", icon: "file", href: `${base}/documents` },
         { id: "feed", label: "Feed preview", icon: "grid", href: `${base}/feed` },
@@ -165,9 +168,10 @@ export function Shell({
         { id: "feed", label: "Feed", icon: "grid", href: `${base}/feed` },
       ]
     : [
-        { id: "edits", label: "Edits", icon: "video", href: `${base}/edits` },
+        { id: "home", label: "Home", icon: "home", href: `${base}/home` },
         { id: "ideas", label: "Ideas", icon: "bulb", href: base },
         { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
+        { id: "edits", label: "Edits", icon: "video", href: `${base}/edits` },
         { id: "feed", label: "Feed", icon: "grid", href: `${base}/feed` },
       ];
 

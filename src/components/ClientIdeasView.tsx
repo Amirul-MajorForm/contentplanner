@@ -15,7 +15,7 @@ export function ClientIdeasView({ clientId, clientName, ideas }: { clientId: str
   const { openCapture } = useShell();
   const groups = [
     { label: "Your briefs", items: ideas.filter((i) => i.fromClient) },
-    { label: "Waiting for your decision", items: ideas.filter((i) => !i.fromClient && !i.clientDecision) },
+    { label: "For your action", items: ideas.filter((i) => !i.fromClient && !i.clientDecision) },
     { label: "You asked for changes", items: ideas.filter((i) => !i.fromClient && i.clientDecision === "changes_requested") },
     { label: "Approved", items: ideas.filter((i) => !i.fromClient && i.clientDecision === "approved") },
   ].filter((g) => g.items.length);
@@ -53,7 +53,7 @@ export function ClientIdeasView({ clientId, clientName, ideas }: { clientId: str
                     ) : i.clientDecision === "changes_requested" ? (
                       <span className="pill pill-paused">Changes requested</span>
                     ) : (
-                      <span className="pill pill-scheduled">Your call</span>
+                      <span className="pill pill-scheduled">For your action</span>
                     )}
                   </div>
                   <div className="title">{i.title}</div>

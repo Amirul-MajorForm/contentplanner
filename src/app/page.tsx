@@ -8,7 +8,7 @@ import { signOutAction } from "./auth-actions";
 export default async function Home() {
   const user = await requireUser();
   if (!user.isTeam) {
-    if (user.clientId) redirect(`/c/${user.clientId}/edits`);
+    if (user.clientId) redirect(`/c/${user.clientId}/home`);
     return (
       <AuthCard title="No brand linked yet" sub="Your login isn't linked to a brand. Ask your MajorForm contact to fix it.">
         <form action={signOutAction}><button className="btn btn-block" type="submit">Sign out</button></form>

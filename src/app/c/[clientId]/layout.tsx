@@ -15,7 +15,7 @@ export default async function ClientLayout({
   const { clientId } = await params;
   // Client logins only ever see their own brand.
   if (!user.isTeam && user.clientId !== clientId) {
-    if (user.clientId) redirect(`/c/${user.clientId}/edits`);
+    if (user.clientId) redirect(`/c/${user.clientId}/home`);
     notFound();
   }
   const clients = await listClients();
