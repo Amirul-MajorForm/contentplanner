@@ -123,6 +123,8 @@ export function Shell({
     ? "feed"
     : pathname.startsWith(`${base}/carousels`)
     ? "carousels"
+    : pathname.startsWith(`${base}/documents`)
+    ? "documents"
     : pathname.startsWith(`${base}/edits`)
       ? "edits"
       : pathname.startsWith(`${base}/people`)
@@ -139,12 +141,14 @@ export function Shell({
         { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
         { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
         { id: "carousels", label: "Carousels", icon: "slides", href: `${base}/carousels` },
+        { id: "documents", label: "Documents", icon: "file", href: `${base}/documents` },
         { id: "feed", label: "Feed preview", icon: "grid", href: `${base}/feed` },
       ]
     : [
         { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
         { id: "ideas", label: "Ideas", icon: "bulb", href: base },
         { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
+        { id: "documents", label: "Documents", icon: "file", href: `${base}/documents` },
         { id: "feed", label: "Feed preview", icon: "grid", href: `${base}/feed` },
       ];
   const bottom = user.isTeam

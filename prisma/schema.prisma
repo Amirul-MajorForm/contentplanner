@@ -94,6 +94,8 @@ model User {
   editUploads    EditVersion[]
   editComments   EditComment[]  @relation("EditCommentAuthor")
   editResolved   EditComment[]  @relation("EditCommentResolver")
+  documents        Document[]        @relation("DocumentCreator")
+  documentComments DocumentComment[] @relation("DocumentCommenter")
 }
 
 model Client {
@@ -111,6 +113,7 @@ model Client {
   premises Premise[]
   edits    Edit[]
   carousels Carousel[]
+  documents Document[]
   users    User[]    @relation("ClientUsers")
 }
 
@@ -567,4 +570,37 @@ model SocialAnalysis {
   strategy Strategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
 
   @@index([strategyId])
+}
+
+/// A link the team or client shares for a brand: raw footage, fonts, brand assets, guidelines.
+model Document {
+  id          String   @id @default(cuid())
+  clientId    String
+  title       String
+  url         String
+  /// raw | fonts | brand | assets | other
+  category    String   @default("other")
+  note        String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  client    Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  createdBy User?             @relation("DocumentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  comments  DocumentComment[]
+
+  @@index([clientId, createdAt])
+}
+
+model DocumentComment {
+  id         String   @id @default(cuid())
+  documentId String
+  userId     String
+  body       String
+  createdAt  DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user     User     @relation("DocumentCommenter", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, createdAt])
 }
