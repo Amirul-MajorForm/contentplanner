@@ -28,19 +28,22 @@ export function useRun() {
 }
 
 /** Seconds since `on` became true, for "this can take a minute" hints. */
-export function useElapsed(on: boolean) {
+export function useElapsed(on: boolean, since?: Date | null) {
+  const from = since ? new Date(since).getTime() : null;
   const [s, setS] = useState(0);
   useEffect(() => {
     if (!on) return;
-    setS(0);
-    const t = setInterval(() => setS((x) => x + 1), 1000);
+    const t0 = from ?? Date.now();
+    const tick = () => setS(Math.max(0, Math.round((Date.now() - t0) / 1000)));
+    tick();
+    const t = setInterval(tick, 1000);
     return () => clearInterval(t);
-  }, [on]);
+  }, [on, from]);
   return s;
 }
 
-export function Thinking({ label = "Claude is thinking" }: { label?: string }) {
-  const s = useElapsed(true);
+export function Thinking({ label = "Claude is thinking", since }: { label?: string; since?: Date | null }) {
+  const s = useElapsed(true, since);
   return (
     <span className="busy-note" role="status">
       <span className="spinner" aria-hidden="true" />

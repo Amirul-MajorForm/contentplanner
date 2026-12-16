@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { addSocialAnalysis, analyseSocial, deleteSocialAnalysis } from "@/app/strategy-actions";
 import { SOCIAL_PLATFORMS, type SocialDigest } from "@/lib/mcif";
 import { fmtDay } from "@/lib/dates";
@@ -14,7 +15,13 @@ export type SocialItem = {
   fileName: string;
   digest: SocialDigest | null;
   createdAt: Date;
+  analysingAt: Date | null;
+  analysisError: string | null;
 };
+
+/** A background analysis that hasn't reported back in this long has died (deploy, restart). */
+const STALE_MS = 10 * 60_000;
+export const isAnalysing = (x: Pick<SocialItem, "analysingAt">) => !!x.analysingAt && Date.now() - new Date(x.analysingAt).getTime() < STALE_MS;
 
 const PRIORITY = { high: 0, medium: 1, low: 2 } as const;
 const platformName = (id: string) => SOCIAL_PLATFORMS.find((p) => p.id === id)?.name ?? id;
@@ -23,14 +30,42 @@ export function SocialsSection({ clientId, socials, aiOn, pillarsApproved }: { c
   const [platform, setPlatform] = useState<string>("auto");
   const [over, setOver] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [analysing, setAnalysing] = useState<string | null>(null);
+  const [starting, setStarting] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
-  const ai = useRun();
+  const router = useRouter();
 
-  const analyse = (id: string) => {
-    setAnalysing(id);
-    ai.run(() => analyseSocial(clientId, id), () => setAnalysing(null), "Analysis ready. It now feeds the strategy.");
+  // Analysis runs on the server in the background; poll until it reports back.
+  const running = socials.filter(isAnalysing).map((x) => x.id);
+  const runKey = running.join(",");
+  useEffect(() => {
+    if (!runKey) return;
+    const t = setInterval(() => router.refresh(), 3000);
+    return () => clearInterval(t);
+  }, [runKey, router]);
+
+  // Toast when an analysis started from this page finishes.
+  const watched = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    for (const id of [...watched.current]) {
+      const x = socials.find((y) => y.id === id);
+      if (x && isAnalysing(x)) continue;
+      watched.current.delete(id);
+      if (x?.analysisError) toast(x.analysisError, "error");
+      else if (x?.digest) toast("Analysis ready. It now feeds the strategy.");
+    }
+  }, [socials, toast]);
+
+  const analyse = async (id: string) => {
+    setStarting(id);
+    try {
+      const r = await analyseSocial(clientId, id);
+      if (!r.ok) toast(r.error, "error");
+      else watched.current.add(id);
+    } finally {
+      setStarting(null);
+      router.refresh();
+    }
   };
 
   const upload = async (files: FileList | null) => {
@@ -49,8 +84,8 @@ export function SocialsSection({ clientId, socials, aiOn, pillarsApproved }: { c
       const r = await addSocialAnalysis(clientId, { platform: platform === "auto" ? "" : platform, fileName: f.name, text });
       if (!r.ok) return toast(r.error, "error");
       toast(`Uploaded ${platformName(r.data!.platform)}${r.data!.handle ? ` @${r.data!.handle}` : ""}`);
-      if (aiOn) analyse(r.data!.id);
-      else ai.run(async () => ({ ok: true }));
+      if (aiOn) watched.current.add(r.data!.id);
+      router.refresh();
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -108,9 +143,9 @@ export function SocialsSection({ clientId, socials, aiOn, pillarsApproved }: { c
         <SocialCard
           key={x.id}
           item={x}
-          busy={analysing === x.id && ai.pending}
-          canAnalyse={aiOn && !ai.pending}
-          onAnalyse={() => analyse(x.id)}
+          busy={starting === x.id || isAnalysing(x)}
+          canAnalyse={aiOn && !starting}
+          onAnalyse={() => void analyse(x.id)}
           clientId={clientId}
         />
       ))}
@@ -136,7 +171,7 @@ function SocialCard({ item: x, busy, canAnalyse, onAnalyse, clientId }: { item: 
         </div>
         <div className="row">
           {busy ? (
-            <Thinking label="Reading the export" />
+            <Thinking label="Reading the export" since={x.analysingAt} />
           ) : (
             <button type="button" className="btn" disabled={!canAnalyse} onClick={onAnalyse}>
               {d ? "Re-analyse" : "Analyse"}
@@ -153,7 +188,10 @@ function SocialCard({ item: x, busy, canAnalyse, onAnalyse, clientId }: { item: 
         </div>
       </header>
 
-      {!d && !busy && <p className="note">Not analysed yet.</p>}
+      {!busy && x.analysisError && <p className="note err">{x.analysisError}</p>}
+      {!busy && !x.analysisError && !d && (
+        <p className="note">{x.analysingAt ? "The analysis stopped before it finished. Run it again." : "Not analysed yet."}</p>
+      )}
       {d && (
         <>
           <p className="soc-summary">{d.summary}</p>

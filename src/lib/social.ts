@@ -1,15 +1,15 @@
 import "server-only";
 
-/** Most an export may take up in a prompt, in characters (about 40k tokens). */
-const BUDGET = 160_000;
+/** Most an export may take up in a prompt, in characters (about 20k tokens). */
+const BUDGET = 80_000;
 const DROP_KEY = /^(.*_)?(url|urls|src|href|thumbnail|thumbnails|image|images|display_url|video_url|profile_pic.*|avatar.*|cover.*|hash|signature|cursor|token|etag|blob|base64|embed.*)$/i;
 
 /** Strip media links and noise from a MajorSignal export, then trim it to fit a prompt. */
 export function compactExport(data: unknown): string {
   for (const [maxArr, maxStr] of [
-    [200, 1200],
-    [80, 600],
-    [40, 300],
+    [120, 500],
+    [60, 300],
+    [30, 200],
     [20, 160],
   ] as const) {
     const text = JSON.stringify(prune(data, maxArr, maxStr, 0));

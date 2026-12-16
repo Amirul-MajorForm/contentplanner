@@ -1,11 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { requireTeam } from "@/lib/auth";
-import { AiError, generate } from "@/lib/ai";
+import { AiError, aiEnabled, generate } from "@/lib/ai";
 import { answeredCount, answersOf, buildContext, getStrategy } from "@/lib/strategy";
 import { compactExport, detectAccount } from "@/lib/social";
 import {
@@ -775,32 +776,62 @@ export async function addSocialAnalysis(
       data: { strategyId: s.id, platform, handle: found.handle, fileName: input.fileName.slice(0, 200), data: json(data) },
       select: { id: true, handle: true, platform: true },
     });
+    if (aiEnabled()) await startSocialDigest(clientId, row.id);
     revalidate(clientId);
     return { ok: true, data: row };
   });
 }
 
+/**
+ * Starts the analysis in the background and returns straight away. The page polls
+ * until digestedAt or analysisError is set. A server action that waited for Claude
+ * would hold up every other refresh and action on the page for a minute or more.
+ */
 export async function analyseSocial(clientId: string, id: string): Promise<ActionResult> {
   return run(async () => {
     await requireTeam();
-    const { clientName, s } = await load(clientId);
-    const row = await db.socialAnalysis.findFirst({ where: { id, strategyId: s.id } });
+    const s = await getStrategy(clientId);
+    const row = await db.socialAnalysis.findFirst({ where: { id, strategyId: s.id }, select: { id: true } });
     if (!row) return { ok: false, error: "That analysis is gone" };
-    const name = SOCIAL_PLATFORMS.find((p) => p.id === row.platform)?.name ?? row.platform;
-    const others = { ...s, socials: s.socials.filter((x) => x.id !== id) };
-    const out = await generate({
-      module:
-        "Module: Social audit. You read a MajorSignal export of a brand's own social account and turn it into direction for the content strategy. A MajorSignal export has result.posts (each with format, date, caption, views, likes, comments, shares, hashtags, engagementScore, and pillar, a 0-based index into report.contentPillars), result.stats (account averages and format mix), result.topIds and result.worstIds (post ids of the best and worst performers), and result.report: profileSnapshot, contentPillars, hookAnalysis, copyStrategy, engagementPatterns, creativeOpportunities, contentGaps (with impact), positioning (axes, landscape of similar accounts, whitespace), paidAdPotential and strategistVerdict. Treat MajorSignal's report as a strong first read: carry its creative opportunities and content gaps into your opportunity areas (impact becomes priority, merge duplicates), but check each claim against the post numbers and correct it where the data disagrees. Judge posts against the account's own averages, not big creators. Name real posts and numbers as proof. Separate what the data shows from what you infer, and do not invent numbers that aren't in the export. Other exports may use a different layout; read whatever is there the same way.",
-      context: buildContext(clientName, others, "discovery"),
-      task: `Here is the MajorSignal export for the client's ${name} account${row.handle ? ` @${row.handle}` : ""} (file: ${row.fileName}). Digest it: who the account is, how it performs, what works, what doesn't, what the audience signals say, how it sounds today, which hooks and copy work, the open positioning space, and the content opportunity areas worth pursuing, ranked by priority. Tie opportunities to the client's interview answers where they fit.\n\n<majorsignal_export>\n${compactExport(row.data)}\n</majorsignal_export>`,
-      schema: SocialDigestZ,
-      effort: "medium",
-      maxTokens: 12000,
-    });
-    await db.socialAnalysis.update({ where: { id }, data: { digest: json(out), digestedAt: new Date() } });
+    startSocialDigest(clientId, id);
     revalidate(clientId);
     return { ok: true };
   });
+}
+
+function startSocialDigest(clientId: string, id: string) {
+  // The update runs before the response so the page shows "Reading" on the next render.
+  const started = db.socialAnalysis.update({ where: { id }, data: { analysingAt: new Date(), analysisError: null } });
+  after(async () => {
+    await started;
+    let error: string | null = null;
+    try {
+      await digestSocial(clientId, id);
+    } catch (e) {
+      if (!(e instanceof AiError)) console.error("Social analysis failed", e);
+      error = e instanceof AiError ? e.message : "The analysis failed. Try again.";
+    }
+    await db.socialAnalysis.updateMany({ where: { id }, data: { analysingAt: null, analysisError: error } }).catch(() => {});
+  });
+  return started;
+}
+
+async function digestSocial(clientId: string, id: string) {
+  const { clientName, s } = await load(clientId);
+  const row = await db.socialAnalysis.findFirst({ where: { id, strategyId: s.id } });
+  if (!row) return;
+  const name = SOCIAL_PLATFORMS.find((p) => p.id === row.platform)?.name ?? row.platform;
+  const others = { ...s, socials: s.socials.filter((x) => x.id !== id) };
+  const out = await generate({
+    module:
+      "Module: Social audit. You read a MajorSignal export of a brand's own social account and turn it into direction for the content strategy. A MajorSignal export has result.posts (each with format, date, caption, views, likes, comments, shares, hashtags, engagementScore, and pillar, a 0-based index into report.contentPillars), result.stats (account averages and format mix), result.topIds and result.worstIds (post ids of the best and worst performers), and result.report: profileSnapshot, contentPillars, hookAnalysis, copyStrategy, engagementPatterns, creativeOpportunities, contentGaps (with impact), positioning (axes, landscape of similar accounts, whitespace), paidAdPotential and strategistVerdict. Treat MajorSignal's report as a strong first read: carry its creative opportunities and content gaps into your opportunity areas (impact becomes priority, merge duplicates), but check each claim against the post numbers and correct it where the data disagrees. Judge posts against the account's own averages, not big creators. Name real posts and numbers as proof. Separate what the data shows from what you infer, and do not invent numbers that aren't in the export. Other exports may use a different layout; read whatever is there the same way." + " Keep it tight: at most 5 points in working, 4 in notWorking, 5 audience signals, 6 opportunities and 4 gaps, each a sentence or two.",
+    context: buildContext(clientName, others, "discovery"),
+    task: `Here is the MajorSignal export for the client's ${name} account${row.handle ? ` @${row.handle}` : ""} (file: ${row.fileName}). Digest it: who the account is, how it performs, what works, what doesn't, what the audience signals say, how it sounds today, which hooks and copy work, the open positioning space, and the content opportunity areas worth pursuing, ranked by priority. Tie opportunities to the client's interview answers where they fit.\n\n<majorsignal_export>\n${compactExport(row.data)}\n</majorsignal_export>`,
+    schema: SocialDigestZ,
+    effort: "low",
+    maxTokens: 8000,
+  });
+  await db.socialAnalysis.updateMany({ where: { id }, data: { digest: json(out), digestedAt: new Date() } });
 }
 
 export async function deleteSocialAnalysis(clientId: string, id: string): Promise<ActionResult> {

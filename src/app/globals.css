@@ -2151,3 +2151,7 @@ select.shots-input { cursor: pointer; }
   .home-grid { grid-template-columns: 1fr; }
   .home-thumb { width: 46px; height: 46px; }
 }
+
+.note.err {
+  color: var(--error-panel-text);
+}

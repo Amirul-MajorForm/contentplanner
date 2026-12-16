@@ -32,6 +32,8 @@ export const SOCIAL_SELECT = {
   id: true,
   platform: true,
   handle: true,
+  analysingAt: true,
+  analysisError: true,
   fileName: true,
   digest: true,
   digestedAt: true,

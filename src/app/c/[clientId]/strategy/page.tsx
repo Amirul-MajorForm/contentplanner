@@ -60,6 +60,8 @@ export default async function StrategyPage({
         fileName: x.fileName,
         digest: x.digest as SocialDigest | null,
         createdAt: x.createdAt,
+        analysingAt: x.analysingAt,
+        analysisError: x.analysisError,
       }))}
       evidence={s.evidence.map((e) => ({
         id: e.id,

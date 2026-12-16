@@ -81,7 +81,11 @@ export function StrategyView(p: Props) {
   const status: Record<SectionId, { text: string; tone: "" | "ok" | "todo" }> = {
     discovery: { text: `${answered}/${QUESTIONS.length}`, tone: answered >= 7 ? "ok" : "todo" },
     evidence: { text: String(p.evidence.length), tone: "" },
-    socials: p.socials.length ? { text: String(p.socials.length), tone: p.socials.every((x) => x.digest) ? "ok" : "todo" } : { text: "Optional", tone: "" },
+    socials: p.socials.length
+      ? p.socials.every((x) => x.digest)
+        ? { text: p.socials.length > 1 ? `${p.socials.length} analysed` : "Analysed", tone: "ok" }
+        : { text: p.socials.length > 1 ? `${p.socials.length} uploaded` : "Uploaded", tone: "todo" }
+      : { text: "Optional", tone: "" },
     audience: s.audienceApprovedAt ? { text: "Approved", tone: "ok" } : answered >= MIN_ANSWERS ? { text: s.audience ? "Review" : "Ready", tone: "todo" } : { text: "Locked", tone: "" },
     positioning: s.positioningApprovedAt ? { text: "Approved", tone: "ok" } : s.audienceApprovedAt ? { text: s.positioning ? "Needs pick" : "Ready", tone: "todo" } : { text: "Locked", tone: "" },
     platforms: !s.positioningApprovedAt ? { text: "Locked", tone: "" } : s.platforms.length ? { text: `${s.platforms.length} chosen`, tone: "ok" } : { text: "Choose", tone: "todo" },
