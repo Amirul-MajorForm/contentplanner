@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addShot, deleteShot, deleteShots, pasteShots, reorderShots, updateShot, type ShotPatch, type ShotRow } from "@/app/shot-actions";
-import { isMultiPaste, parsePaste, type PasteField } from "@/lib/shots";
+import { TRACKED_LABEL, isMultiPaste, parsePaste, type PasteField, type ShotChangeItem, type TrackedField } from "@/lib/shots";
+import { createPortal } from "react-dom";
+import { fmtAge } from "@/lib/dates";
 import { Icon } from "./Icon";
 import { useToast } from "./Toast";
 
@@ -16,7 +18,33 @@ const TICKS: [TickKey, string][] = [
 ];
 
 /** The shotlist as a production tracker: team edits every cell, clients see progress read-only. */
-export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: ShotRow[]; canEdit: boolean }) {
+export function ShotList({
+  ideaId,
+  shots,
+  canEdit,
+  clientEdit = false,
+  history = {},
+}: {
+  ideaId: string;
+  shots: ShotRow[];
+  /** Team: every column, plus adding, deleting and reordering */
+  canEdit: boolean;
+  /** Client: the shot, VO, reference and comments columns only */
+  clientEdit?: boolean;
+  /** Team only: cell history by shot id, newest first */
+  history?: Record<string, ShotChangeItem[]>;
+}) {
+  const textEdit = canEdit || clientEdit;
+  /** Wraps a tracked cell so the team can hover it for its change history. */
+  const tracked = (r: ShotRow, field: TrackedField, cell: React.ReactNode) => {
+    const h = (history[r.id] ?? []).filter((c) => c.field === field);
+    if (!canEdit || !h.length) return cell;
+    return (
+      <HistoryTip items={h} label={TRACKED_LABEL[field]} clientLast={h[0].isClient}>
+        {cell}
+      </HistoryTip>
+    );
+  };
   const [rows, setRows] = useState(shots);
   useEffect(() => setRows(shots), [shots]);
   const [adding, startAdd] = useTransition();
@@ -196,6 +224,7 @@ export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: Sh
     });
   };
   const onPaste = (i: number, field: PasteField) => (text: string) => {
+    if (!canEdit) return false;
     if (!isMultiPaste(text)) return false;
     paste(i, field, text);
     return true;
@@ -329,7 +358,7 @@ export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: Sh
                     )}
                   </td>
                   <td className="c-shot">
-                    <Cell value={r.title} edit={canEdit} multiline label={`Shot ${i + 1} description`} autoFocus={focusId.current === r.id} required onSave={(v) => save(r.id, { title: v })} onPasteMany={onPaste(i, "title")} />
+                    {tracked(r, "title", <Cell value={r.title} edit={textEdit} multiline label={`Shot ${i + 1} description`} autoFocus={focusId.current === r.id} required onSave={(v) => save(r.id, { title: v })} onPasteMany={onPaste(i, "title")} />)}
                   </td>
                   {TICKS.map(([k, label]) => (
                     <td key={k} className="c-tick">
@@ -358,21 +387,21 @@ export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: Sh
                     <Cell value={r.location ?? ""} edit={canEdit} label={`Shot ${i + 1} location`} placeholder="Where" onSave={(v) => save(r.id, { location: v })} onPasteMany={onPaste(i, "location")} />
                   </td>
                   <td className="c-vo">
-                    <Cell value={r.notes ?? ""} edit={canEdit} multiline label={`Shot ${i + 1} voiceover`} placeholder="Voiceover line" onSave={(v) => save(r.id, { notes: v })} onPasteMany={onPaste(i, "notes")} />
+                    {tracked(r, "notes", <Cell value={r.notes ?? ""} edit={textEdit} multiline label={`Shot ${i + 1} voiceover`} placeholder="Voiceover line" onSave={(v) => save(r.id, { notes: v })} onPasteMany={onPaste(i, "notes")} />)}
                   </td>
                   <td className="c-ref">
-                    <div className="shots-ref">
-                      {canEdit && <Cell value={r.refUrl ?? ""} edit label={`Shot ${i + 1} reference link`} placeholder="Paste a link" onSave={(v) => save(r.id, { refUrl: v })} onPasteMany={onPaste(i, "refUrl")} />}
+                    {tracked(r, "refUrl", <div className="shots-ref">
+                      {textEdit && <Cell value={r.refUrl ?? ""} edit label={`Shot ${i + 1} reference link`} placeholder="Paste a link" onSave={(v) => save(r.id, { refUrl: v })} onPasteMany={onPaste(i, "refUrl")} />}
                       {r.refUrl && (
                         <a href={r.refUrl} target="_blank" rel="noreferrer" className="shots-open" title={r.refUrl}>
-                          {canEdit ? <Icon name="external" size={14} /> : <>Open <Icon name="external" size={12} /></>}
-                          {canEdit && <span className="sr-only">Open link</span>}
+                          {textEdit ? <Icon name="external" size={14} /> : <>Open <Icon name="external" size={12} /></>}
+                          {textEdit && <span className="sr-only">Open link</span>}
                         </a>
                       )}
-                    </div>
+                    </div>)}
                   </td>
                   <td className="c-com">
-                    <Cell value={r.comments ?? ""} edit={canEdit} multiline label={`Shot ${i + 1} comments`} placeholder="Notes for the crew" onSave={(v) => save(r.id, { comments: v })} onPasteMany={onPaste(i, "comments")} />
+                    {tracked(r, "comments", <Cell value={r.comments ?? ""} edit={textEdit} multiline label={`Shot ${i + 1} comments`} placeholder={canEdit ? "Notes for the crew" : "Add a note"} onSave={(v) => save(r.id, { comments: v })} onPasteMany={onPaste(i, "comments")} />)}
                   </td>
                   {canEdit && (
                     <td className="c-act">
@@ -562,5 +591,58 @@ function PastePanel({ rows, pending, onCancel, onPaste }: { rows: ShotRow[]; pen
         </button>
       </div>
     </form>
+  );
+}
+
+/** Hover or focus a cell to see who changed it and when. Client edits are flagged. */
+function HistoryTip({ items, label, clientLast, children }: { items: ShotChangeItem[]; label: string; clientLast: boolean; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ x: number; y: number; up: boolean } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const show = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const b = box.current?.getBoundingClientRect();
+      if (!b) return;
+      const up = b.bottom + 260 > window.innerHeight;
+      setPos({ x: Math.min(Math.max(8, b.left), window.innerWidth - 328), y: up ? b.top - 6 : b.bottom + 6, up });
+    }, 250);
+  };
+  const hide = () => {
+    if (timer.current) clearTimeout(timer.current);
+    setPos(null);
+  };
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const show6 = items.slice(0, 6);
+  const fmt = (v: string | null) => (v ? (v.length > 140 ? `${v.slice(0, 140)}…` : v) : "empty");
+  return (
+    <div ref={box} className={`shots-hist${clientLast ? " by-client" : ""}`} onMouseEnter={show} onMouseLeave={hide} onFocusCapture={hide}>
+      {children}
+      {clientLast && <span className="shots-hist-dot" aria-hidden="true" />}
+      <span className="sr-only">{`${label} last changed by ${items[0].by}${items[0].isClient ? " (client)" : ""}`}</span>
+      {pos &&
+        createPortal(
+          <div className="shots-hist-pop" role="tooltip" style={{ left: pos.x, top: pos.y, transform: pos.up ? "translateY(-100%)" : undefined }}>
+            <div className="shots-hist-title">{label} history</div>
+            <ol>
+              {show6.map((c, k) => (
+                <li key={k}>
+                  <div className="shots-hist-who">
+                    <b>{c.by}</b>
+                    {c.isClient && <span className="shots-hist-tag">Client</span>}
+                    <span>{fmtAge(c.at)}</span>
+                  </div>
+                  <div className="shots-hist-diff">
+                    <del>{fmt(c.before)}</del>
+                    <ins>{fmt(c.after)}</ins>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            {items.length > 6 && <div className="shots-hist-more">and {items.length - 6} earlier change{items.length - 6 === 1 ? "" : "s"}</div>}
+          </div>,
+          document.body,
+        )}
+    </div>
   );
 }

@@ -1,3 +1,9 @@
+/** Columns a client can edit, and the ones whose changes are kept as history. */
+export const TRACKED_FIELDS = ["title", "notes", "refUrl", "comments"] as const;
+export type TrackedField = (typeof TRACKED_FIELDS)[number];
+export const TRACKED_LABEL: Record<TrackedField, string> = { title: "Shot", notes: "VO", refUrl: "Reference", comments: "Comments" };
+export type ShotChangeItem = { field: TrackedField; before: string | null; after: string | null; by: string; isClient: boolean; at: string };
+
 /** Text columns a shotlist paste can fill, in table order (what a tab moves you through). */
 export const PASTE_FIELDS = ["title", "shotType", "location", "notes", "refUrl", "comments"] as const;
 export type PasteField = (typeof PASTE_FIELDS)[number];

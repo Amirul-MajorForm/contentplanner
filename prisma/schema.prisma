@@ -96,6 +96,7 @@ model User {
   editResolved   EditComment[]  @relation("EditCommentResolver")
   documents        Document[]        @relation("DocumentCreator")
   documentComments DocumentComment[] @relation("DocumentCommenter")
+  shotChanges      ShotChange[]      @relation("ShotChanger")
 }
 
 model Client {
@@ -241,8 +242,26 @@ model Shot {
   idea        Idea         @relation(fields: [ideaId], references: [id], onDelete: Cascade)
   doneBy      User?        @relation(fields: [doneById], references: [id], onDelete: SetNull)
   frameioLink FrameioLink? @relation(fields: [frameioLinkId], references: [id], onDelete: SetNull)
+  changes     ShotChange[]
 
   @@index([ideaId, position])
+}
+
+/// Edit history for the shot, VO, reference and comments cells.
+model ShotChange {
+  id        String   @id @default(cuid())
+  shotId    String
+  /// title | notes | refUrl | comments
+  field     String
+  before    String?
+  after     String?
+  userId    String?
+  createdAt DateTime @default(now())
+
+  shot Shot  @relation(fields: [shotId], references: [id], onDelete: Cascade)
+  user User? @relation("ShotChanger", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([shotId, createdAt])
 }
 
 model FrameioLink {

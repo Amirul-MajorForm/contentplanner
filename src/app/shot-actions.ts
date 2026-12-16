@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireTeam } from "@/lib/auth";
-import { PASTE_FIELDS } from "@/lib/shots";
+import { canSeeClient, requireTeam, requireUser } from "@/lib/auth";
+import { PASTE_FIELDS, TRACKED_FIELDS } from "@/lib/shots";
 import type { ActionResult } from "./actions";
 
 const revalidate = (clientId: string, ideaId: string) => {
@@ -66,17 +66,33 @@ export async function addShot(ideaId: string, afterId?: string): Promise<ActionR
 }
 
 export async function updateShot(shotId: string, patch: ShotPatch): Promise<ActionResult> {
-  const user = await requireTeam();
+  const user = await requireUser();
   const p = ShotPatchZ.safeParse(patch);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Couldn't save that" };
-  const shot = await db.shot.findUnique({ where: { id: shotId }, select: { ideaId: true, idea: { select: { clientId: true } } } });
+  const shot = await db.shot.findUnique({
+    where: { id: shotId },
+    select: { ideaId: true, title: true, notes: true, refUrl: true, comments: true, idea: { select: { clientId: true, sharedWithClient: true } } },
+  });
   if (!shot) return { ok: false, error: "That shot is gone" };
+  if (!user.isTeam) {
+    // Clients can edit the shot, VO, reference and comments of ideas shared with them.
+    if (!canSeeClient(user, shot.idea.clientId) || !shot.idea.sharedWithClient) return { ok: false, error: "You don't have access to that." };
+    if (Object.keys(p.data).some((k) => !(TRACKED_FIELDS as readonly string[]).includes(k)))
+      return { ok: false, error: "Only MajorForm can change that column" };
+  }
   const data: Record<string, unknown> = { ...p.data };
   if (p.data.done !== undefined) {
     data.doneAt = p.data.done ? new Date() : null;
     data.doneById = p.data.done ? user.id : null;
   }
-  await db.shot.update({ where: { id: shotId }, data });
+  const changes = TRACKED_FIELDS.filter((f) => f in p.data && (p.data[f] ?? null) !== (shot[f] ?? null)).map((f) => ({
+    shotId,
+    field: f,
+    before: shot[f] ?? null,
+    after: (p.data[f] as string | null | undefined) ?? null,
+    userId: user.id,
+  }));
+  await db.$transaction([db.shot.update({ where: { id: shotId }, data }), ...(changes.length ? [db.shotChange.createMany({ data: changes })] : [])]);
   revalidate(shot.idea.clientId, shot.ideaId);
   return { ok: true };
 }
@@ -111,7 +127,11 @@ export async function pasteShots(
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Couldn't paste that" };
   const idea = await db.idea.findUnique({ where: { id: ideaId }, select: { clientId: true, shootLocation: true } });
   if (!idea) return { ok: false, error: "That idea is gone" };
-  const shots = await db.shot.findMany({ where: { ideaId }, orderBy: { position: "asc" }, select: { id: true, position: true } });
+  const shots = await db.shot.findMany({
+    where: { ideaId },
+    orderBy: { position: "asc" },
+    select: { id: true, position: true, title: true, notes: true, refUrl: true, comments: true },
+  });
   if (Math.max(shots.length, p.data.start + p.data.rows.length) > 300)
     return { ok: false, error: "A shotlist can hold 300 shots" };
 
@@ -130,6 +150,18 @@ export async function pasteShots(
     return out;
   });
 
+  const user = await requireTeam();
+  const history = clean.flatMap((data, k) => {
+    const ex = shots[p.data.start + k];
+    if (!ex) return [];
+    return TRACKED_FIELDS.filter((f) => f in data && (f !== "title" || data.title) && (data[f] ?? null) !== (ex[f] ?? null)).map((f) => ({
+      shotId: ex.id,
+      field: f,
+      before: ex[f] ?? null,
+      after: data[f] ?? null,
+      userId: user.id,
+    }));
+  });
   let last = shots[shots.length - 1]?.position ?? 0;
   let filled = 0;
   let added = 0;
@@ -156,6 +188,7 @@ export async function pasteShots(
       });
     }),
   );
+  if (history.length) await db.shotChange.createMany({ data: history });
   revalidate(idea.clientId, ideaId);
   const all = await db.shot.findMany({ where: { ideaId }, orderBy: { position: "asc" }, select: SELECT });
   return { ok: true, data: { shots: all, filled, added, skippedLinks } };

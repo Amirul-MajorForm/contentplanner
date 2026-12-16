@@ -3,6 +3,7 @@
 import type { ShotRow } from "@/app/shot-actions";
 import type { IdeaBrief } from "@/app/actions";
 import { ShotList } from "./ShotList";
+import type { ShotChangeItem } from "@/lib/shots";
 import Link from "next/link";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import type { Format, Platform, Stage } from "@prisma/client";
@@ -58,6 +59,8 @@ export type DetailIdea = {
   brief: IdeaBrief | null;
   fromClient: boolean;
   premise: { id: string; score: number | null } | null;
+  /** Team only: edit history of shotlist cells, by shot id */
+  shotHistory: Record<string, ShotChangeItem[]>;
   /** Team only: the critic's last review of this idea */
   critique: Critique | null;
   critiquedAt: string | null;
@@ -361,7 +364,7 @@ export function IdeaDetailView({
 
         {tab === "shots" && (idea.shots.length > 0 || (isTeam && (idea.stage === "confirmed" || idea.stage === "posted"))) && (
           <div id="panel-shots" role="tabpanel" className="card card-pad">
-            <ShotList ideaId={idea.id} shots={idea.shots} canEdit={isTeam} />
+            <ShotList ideaId={idea.id} shots={idea.shots} canEdit={isTeam} clientEdit={!isTeam} history={idea.shotHistory} />
           </div>
         )}
         {tab === "shots" && idea.shots.length === 0 && !(isTeam && (idea.stage === "confirmed" || idea.stage === "posted")) && (

@@ -1,4 +1,5 @@
 import "server-only";
+import type { ShotChangeItem } from "./shots";
 import type { Format, Platform, Stage } from "@prisma/client";
 import { db } from "./db";
 
@@ -103,4 +104,26 @@ export async function listTeam() {
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });
+}
+
+/** Cell edit history per shot, newest first (team view). */
+export async function shotHistory(ideaId: string): Promise<Record<string, ShotChangeItem[]>> {
+  const rows = await db.shotChange.findMany({
+    where: { shot: { ideaId } },
+    orderBy: { createdAt: "desc" },
+    take: 1000,
+    include: { user: { select: { name: true, role: true } } },
+  });
+  const out: Record<string, ShotChangeItem[]> = {};
+  for (const r of rows) {
+    (out[r.shotId] ??= []).push({
+      field: r.field as ShotChangeItem["field"],
+      before: r.before,
+      after: r.after,
+      by: r.user?.name ?? "Someone",
+      isClient: r.user?.role === "client",
+      at: r.createdAt.toISOString(),
+    });
+  }
+  return out;
 }

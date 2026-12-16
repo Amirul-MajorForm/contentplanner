@@ -1,3 +1,4 @@
+import { shotHistory } from "@/lib/ideas";
 import { aiEnabled } from "@/lib/ai";
 import type { Critique } from "@/lib/mcif";
 import type { IdeaBrief } from "@/app/actions";
@@ -55,6 +56,7 @@ export default async function IdeaPage({
     brief: idea.brief as IdeaBrief | null,
     fromClient: idea.fromClient,
     premise: idea.premise,
+    shotHistory: user.isTeam ? await shotHistory(idea.id) : {},
     critique: user.isTeam ? (idea.critique as Critique | null) : null,
     critiquedAt: user.isTeam ? (idea.critiquedAt?.toISOString() ?? null) : null,
     aiOn: aiEnabled(),

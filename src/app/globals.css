@@ -2091,3 +2091,23 @@ select.shots-input { cursor: pointer; }
 .shots-scroll.wrap .shots-check { margin-top: 4px; }
 .shots-scroll.wrap .c-n, .shots-scroll.wrap .c-sel { padding-top: 4px; }
 .shots-top-acts .btn[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+
+/* Shotlist: change history (team) */
+.shots-hist { position: relative; }
+.shots-hist-dot { position: absolute; top: 3px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); pointer-events: none; }
+.shots-hist.by-client .shots-line, .shots-hist.by-client .shots-input { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.shots-hist-pop {
+  position: fixed; z-index: 80; width: 320px; max-height: 260px; overflow: auto; padding: 10px 12px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-lift); font-size: 12.5px; line-height: 1.45; pointer-events: none;
+  animation: fade-in 0.12s ease-out;
+}
+.shots-hist-title { font-weight: 650; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+.shots-hist-pop ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.shots-hist-pop li + li { border-top: 1px solid var(--border-soft); padding-top: 8px; }
+.shots-hist-who { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
+.shots-hist-who b { color: var(--text-primary); font-weight: 600; }
+.shots-hist-tag { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--accent-light); color: var(--accent); }
+.shots-hist-diff { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; overflow-wrap: anywhere; }
+.shots-hist-diff del { color: var(--text-muted); text-decoration-color: color-mix(in srgb, var(--bad) 60%, transparent); }
+.shots-hist-diff ins { text-decoration: none; color: var(--text-primary); }
+.shots-hist-more { margin-top: 6px; color: var(--text-muted); }
