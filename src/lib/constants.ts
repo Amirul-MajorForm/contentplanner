@@ -48,6 +48,28 @@ export function platformsText(p: Platform[]) {
 
 export const ACCENTS: Accent[] = ["blue", "plum", "green", "teal"];
 
+/** Highlight colours for telling clients apart. All are dark enough for white text. */
+export const CLIENT_COLORS = [
+  { hex: "#2563EB", name: "Blue" },
+  { hex: "#7C3AED", name: "Violet" },
+  { hex: "#059669", name: "Emerald" },
+  { hex: "#DB2777", name: "Pink" },
+  { hex: "#EA580C", name: "Orange" },
+  { hex: "#0E7490", name: "Teal" },
+  { hex: "#4F46E5", name: "Indigo" },
+  { hex: "#B45309", name: "Amber" },
+  { hex: "#BE123C", name: "Rose" },
+  { hex: "#4D7C0F", name: "Olive" },
+  { hex: "#18181B", name: "Black" },
+] as const;
+export const isHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+
+/** Text colour that reads on top of a client colour. */
+export function onColor(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.35 ? "#18181b" : "#ffffff";
+}
+
 export const DASH = "—";
 
 export const EDIT_STATUSES: { id: EditStatus; label: string; tone: "setup" | "scheduled" | "paused" | "live" }[] = [

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { Accent } from "@prisma/client";
+import { isHex, onColor } from "@/lib/constants";
 import { Icon } from "./Icon";
 import { ToastProvider } from "./Toast";
 import { QuickCapture } from "./QuickCapture";
@@ -12,7 +13,7 @@ import { signOutAction } from "@/app/auth-actions";
 import { Avatar } from "./Avatar";
 import { ProfileSheet } from "./ProfileSheet";
 
-export type ShellClient = { id: string; name: string; accent: Accent };
+export type ShellClient = { id: string; name: string; accent: Accent; color: string | null };
 export type ShellUser = {
   id: string;
   name: string;
@@ -175,6 +176,10 @@ export function Shell({
       value={{ client, clients, user, openDrawer: () => setDrawer(true), openCapture: () => setCapture(true) }}
     >
       <ToastProvider>
+        {isHex(client.color) && client.color.toUpperCase() !== "#18181B" && (
+          // The client's colour replaces the black highlights, in light and dark mode alike.
+          <style>{`:root:root,:root[data-theme]{--ink:${client.color};--on-ink:${onColor(client.color)};--client-color:${client.color}}`}</style>
+        )}
         <div className={`shell ${onDetail ? "" : "has-bottom-nav"}`} data-sb={rail ? "rail" : "full"}>
           <div className="scrim only-mobile" data-open={drawer} onClick={() => setDrawer(false)} />
           <aside className="sidebar" data-open={drawer} aria-label="Main menu">

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { setClientColor } from "@/app/client-actions";
+import { CLIENT_COLORS, isHex } from "@/lib/constants";
 import { deleteLogo, finishLogoUpload, saveBrandKit, startLogoUpload, updateLogo } from "@/app/brand-actions";
 import { COLOR_ROLES, FONT_ROLES, emptyVoice, type BrandColor, type BrandFont, type BrandVoice } from "@/lib/brand";
 import { fmtAge } from "@/lib/dates";
@@ -25,7 +27,7 @@ export type KitData = {
 
 const ACCEPT = "image/png,image/svg+xml,image/jpeg,image/webp";
 
-export function BrandKitView({ clientId, clientName, kit }: { clientId: string; clientName: string; kit: KitData }) {
+export function BrandKitView({ clientId, clientName, kit, appColor }: { clientId: string; clientName: string; kit: KitData; appColor?: string | null }) {
   const empty = !kit.logos.length && !kit.colors.length && !kit.fonts.length && !kit.voice.tone && !kit.voice.weAvoid;
   return (
     <>
@@ -46,6 +48,7 @@ export function BrandKitView({ clientId, clientName, kit }: { clientId: string; 
             Fill this in once and everyone works from the same kit. The voice and colours also go to Claude, so strategy, ideas and carousels come out on brand.
           </p>
         )}
+        {appColor !== undefined && <AppColor clientId={clientId} color={appColor} />}
         <Logos clientId={clientId} logos={kit.logos} />
         <Colors clientId={clientId} colors={kit.colors} />
         <Fonts clientId={clientId} fonts={kit.fonts} />
@@ -577,5 +580,42 @@ function Imagery({ clientId, kit }: { clientId: string; kit: KitData }) {
         </div>
       )}
     </Section>
+  );
+}
+
+// --------------------------------------------------------------------------
+// ContentLab colour (team only): tells clients apart at a glance
+// --------------------------------------------------------------------------
+
+function AppColor({ clientId, color }: { clientId: string; color: string | null }) {
+  const { pending, run } = useRun();
+  const [custom, setCustom] = useState(color ?? "#18181B");
+  useEffect(() => setCustom(color ?? "#18181B"), [color]);
+  const pick = (hex: string) => hex.toUpperCase() !== (color ?? "").toUpperCase() && run(() => setClientColor(clientId, hex), undefined, "Colour updated");
+  const inPalette = CLIENT_COLORS.some((c) => c.hex.toUpperCase() === (color ?? "").toUpperCase());
+  return (
+    <section className="card brand-sec brand-app-color" aria-busy={pending}>
+      <div className="brand-sec-head">
+        <div>
+          <h2>Colour in ContentLab</h2>
+          <p className="note">Highlights the menu, tabs and client badge so you can tell clients apart. Only the team sees this setting.</p>
+        </div>
+      </div>
+      <div className="app-colors" role="radiogroup" aria-label="Client colour">
+        {CLIENT_COLORS.map((c) => {
+          const on = c.hex.toUpperCase() === (color ?? "").toUpperCase();
+          return (
+            <button key={c.hex} type="button" role="radio" aria-checked={on} className="app-color" style={{ background: c.hex }} title={c.name} aria-label={c.name} disabled={pending} onClick={() => pick(c.hex)}>
+              {on && <Icon name="check" size={16} />}
+            </button>
+          );
+        })}
+        <label className={`app-color app-color-custom${color && !inPalette ? " on" : ""}`} title="Custom colour" style={color && !inPalette ? { background: color } : undefined}>
+          <span className="sr-only">Custom colour</span>
+          <input type="color" value={isHex(custom) ? custom : "#18181B"} onChange={(e) => setCustom(e.target.value)} onBlur={() => pick(custom)} />
+          {color && !inPalette ? <Icon name="check" size={16} /> : <Icon name="plus" size={16} />}
+        </label>
+      </div>
+    </section>
   );
 }

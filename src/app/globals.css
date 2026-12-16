@@ -2060,3 +2060,11 @@ select.shots-input { cursor: pointer; }
 .shots-paste .textarea { background: var(--surface); }
 .shots-paste-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .shots-paste-foot .note { margin-right: auto; }
+.app-colors { display: flex; flex-wrap: wrap; gap: 10px; }
+.app-color { position: relative; width: 36px; height: 36px; border-radius: 999px; border: 0; display: grid; place-items: center; color: #fff; cursor: pointer; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1); transition: transform 0.12s ease; }
+.app-color:active { transform: scale(0.92); }
+.app-color[aria-checked="true"], .app-color.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.app-color-custom { background: var(--surface-alt); color: var(--text-secondary); border: 1.5px dashed var(--border-strong); }
+.app-color-custom.on { border: 0; color: #fff; }
+.app-color-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+[data-theme="dark"] .app-color:not([aria-checked="true"]):not(.on) { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2); }

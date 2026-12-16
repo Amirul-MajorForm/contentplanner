@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireTeam } from "@/lib/auth";
+import { CLIENT_COLORS, isHex } from "@/lib/constants";
 import type { ActionResult } from "./actions";
 
 const NameZ = z.string().trim().min(1, "Give the client a name").max(80, "Keep the name under 80 characters");
@@ -20,7 +21,20 @@ export async function createClient(rawName: string): Promise<ActionResult<{ id: 
     revalidatePath("/", "layout");
     return { ok: true, data: { id: clash.id } };
   }
-  const c = await db.client.create({ data: { name } });
+  // New clients get the palette colour fewest other clients use.
+  const used = await db.client.groupBy({ by: ["color"], where: { archived: false }, _count: true });
+  const uses = (hex: string) => used.find((u) => u.color === hex)?._count ?? 0;
+  const color = CLIENT_COLORS.slice(0, -1).reduce((best, c) => (uses(c.hex) < uses(best.hex) ? c : best)).hex;
+  const c = await db.client.create({ data: { name, color } });
   revalidatePath("/", "layout");
   return { ok: true, data: { id: c.id } };
+}
+
+/** The highlight colour that tells this client apart in ContentLab. Team only. */
+export async function setClientColor(clientId: string, hex: string): Promise<ActionResult> {
+  await requireTeam();
+  if (!isHex(hex)) return { ok: false, error: "Pick a colour" };
+  await db.client.update({ where: { id: clientId }, data: { color: hex.toUpperCase() } });
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

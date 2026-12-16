@@ -102,6 +102,8 @@ model Client {
   id        String   @id @default(cuid())
   name      String
   accent    Accent   @default(blue)
+  /// ContentLab highlight colour for this client (hex). Null means the default ink.
+  color     String?
   archived  Boolean  @default(false)
   /// Handles shown on the feed preview, without the @.
   igHandle     String?
