@@ -34,6 +34,7 @@ import { fmtDay } from "@/lib/dates";
 import { EvidenceChips, StrategyHeader, Thinking, useRun } from "./common";
 import { PillarsSection } from "./PillarsSection";
 import { PlatformsSection } from "./PlatformsSection";
+import { SocialsSection, type SocialItem } from "./SocialsSection";
 
 export type EvidenceItem = {
   id: string;
@@ -66,6 +67,7 @@ type Props = {
   section: SectionId;
   strategy: StrategyData;
   evidence: EvidenceItem[];
+  socials: SocialItem[];
   progress: boolean[];
   versions: { version: number; label: string; createdAt: Date; by: string | null }[];
   aiOn: boolean;
@@ -77,8 +79,9 @@ export function StrategyView(p: Props) {
   const lookup = useMemo(() => Object.fromEntries(p.evidence.map((e) => [e.code, e.statement])), [p.evidence]);
 
   const status: Record<SectionId, { text: string; tone: "" | "ok" | "todo" }> = {
-    discovery: { text: `${answered}/15`, tone: answered >= 10 ? "ok" : "todo" },
+    discovery: { text: `${answered}/${QUESTIONS.length}`, tone: answered >= 7 ? "ok" : "todo" },
     evidence: { text: String(p.evidence.length), tone: "" },
+    socials: p.socials.length ? { text: String(p.socials.length), tone: p.socials.every((x) => x.digest) ? "ok" : "todo" } : { text: "Optional", tone: "" },
     audience: s.audienceApprovedAt ? { text: "Approved", tone: "ok" } : answered >= MIN_ANSWERS ? { text: s.audience ? "Review" : "Ready", tone: "todo" } : { text: "Locked", tone: "" },
     positioning: s.positioningApprovedAt ? { text: "Approved", tone: "ok" } : s.audienceApprovedAt ? { text: s.positioning ? "Needs pick" : "Ready", tone: "todo" } : { text: "Locked", tone: "" },
     platforms: !s.positioningApprovedAt ? { text: "Locked", tone: "" } : s.platforms.length ? { text: `${s.platforms.length} chosen`, tone: "ok" } : { text: "Choose", tone: "todo" },
@@ -124,6 +127,7 @@ export function StrategyView(p: Props) {
           <div className="stack">
             {p.section === "discovery" && <Discovery clientId={p.clientId} answers={s.answers} />}
             {p.section === "evidence" && <EvidenceBank clientId={p.clientId} evidence={p.evidence} />}
+            {p.section === "socials" && <SocialsSection clientId={p.clientId} socials={p.socials} aiOn={p.aiOn} pillarsApproved={!!s.pillarsApprovedAt} />}
             {p.section === "audience" && <AudienceSection {...p} answered={answered} lookup={lookup} />}
             {p.section === "positioning" && <PositioningSection {...p} lookup={lookup} />}
             {p.section === "platforms" && (
@@ -153,9 +157,11 @@ export function StrategyView(p: Props) {
 // ==========================================================================
 
 function Discovery({ clientId, answers }: { clientId: string; answers: Answers }) {
-  const firstOpen = QUESTIONS.find((q) => !answers[q.id]?.text?.trim())?.id ?? 1;
-  const [qid, setQid] = useState<number>(firstOpen);
-  const q = QUESTIONS.find((x) => x.id === qid)!;
+  const total = QUESTIONS.length;
+  const firstOpen = Math.max(0, QUESTIONS.findIndex((q) => !answers[q.id]?.text?.trim()));
+  const [idx, setIdx] = useState<number>(firstOpen);
+  const q = QUESTIONS[idx];
+  const qid = q.id;
   const saved = answers[qid];
   const [text, setText] = useState(saved?.text ?? "");
   const [cls, setCls] = useState<EvidenceClass | undefined>(saved?.cls);
@@ -171,28 +177,29 @@ function Discovery({ clientId, answers }: { clientId: string; answers: Answers }
   }, [qid]);
 
   const dirty = text.trim() !== (saved?.text ?? "").trim() || cls !== saved?.cls;
-  const go = (n: number) => setQid(Math.min(15, Math.max(1, n)));
+  const go = (n: number) => setIdx(Math.min(total - 1, Math.max(0, n)));
+  const last = idx === total - 1;
   const save = (next: boolean) =>
-    run(() => saveAnswer(clientId, qid, text, cls ?? (text.trim() ? "reported" : undefined)), () => next && go(qid + 1));
+    run(() => saveAnswer(clientId, qid, text, cls ?? (text.trim() ? "reported" : undefined)), () => next && go(idx + 1));
 
   return (
     <>
       <div className="sec-head">
         <div>
           <h2>Discovery interview</h2>
-          <p>15 core questions. Capture answers in the client&apos;s own words and tag how we know it. Skip what doesn&apos;t apply.</p>
+          <p>10 essential questions. Capture answers in the client&apos;s own words and tag how we know it. Skip what doesn&apos;t apply.</p>
         </div>
       </div>
       <div className="q-grid">
         <div className="card q-card">
           <div className="q-meta">
             <span>
-              Question {qid} of 15 · {q.key}
+              Question {q.n} of {total} · {q.key}
             </span>
             <span>{answered} answered</span>
           </div>
           <div className="q-progress" aria-hidden="true">
-            <div style={{ width: `${(answered / 15) * 100}%` }} />
+            <div style={{ width: `${(answered / total) * 100}%` }} />
           </div>
           <h3 className="q-title" id="q-title">
             {q.q}
@@ -249,25 +256,25 @@ function Discovery({ clientId, answers }: { clientId: string; answers: Answers }
           )}
 
           <div className="q-foot">
-            <button type="button" className="btn" disabled={qid === 1 || pending} onClick={() => (dirty ? save(false) : null, go(qid - 1))}>
+            <button type="button" className="btn" disabled={idx === 0 || pending} onClick={() => (dirty ? save(false) : null, go(idx - 1))}>
               Previous
             </button>
             {dirty ? (
-              <button type="button" className="btn btn-primary" disabled={pending} onClick={() => save(qid < 15)}>
-                {pending ? "Saving…" : qid < 15 ? "Save and next" : "Save"}
+              <button type="button" className="btn btn-primary" disabled={pending} onClick={() => save(!last)}>
+                {pending ? "Saving…" : !last ? "Save and next" : "Save"}
               </button>
             ) : (
-              <button type="button" className="btn btn-primary" disabled={qid === 15} onClick={() => go(qid + 1)}>
+              <button type="button" className="btn btn-primary" disabled={last} onClick={() => go(idx + 1)}>
                 {saved?.text?.trim() ? "Next question" : "Skip"}
               </button>
             )}
           </div>
         </div>
         <div className="card q-list" role="list" aria-label="All questions">
-          {QUESTIONS.map((x) => (
-            <button key={x.id} type="button" role="listitem" aria-current={x.id === qid} onClick={() => go(x.id)}>
+          {QUESTIONS.map((x, i) => (
+            <button key={x.id} type="button" role="listitem" aria-current={x.id === qid} onClick={() => go(i)}>
               <span className={`q-dot ${answers[x.id]?.text?.trim() ? "done" : ""}`}>{answers[x.id]?.text?.trim() ? "✓" : ""}</span>
-              {x.id}. {x.key}
+              {x.n}. {x.key}
             </button>
           ))}
         </div>

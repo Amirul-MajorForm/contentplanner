@@ -1821,3 +1821,22 @@ body { font-size: 14px; line-height: var(--lh-text); }
 .idea-carousels li { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
 .idea-carousels a { color: var(--text); font-weight: 600; }
 @media (max-width: 767.98px) { .cs-tabs.only-mobile button { padding-left: 6px; padding-right: 6px; font-size: 13px; } }
+
+/* Strategy: social analysis (MajorSignal uploads) */
+.soc-upload { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.soc-plat { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.soc-plat .label { margin: 0 4px 0 0; }
+.soc-drop.over { border-color: var(--accent); background: var(--accent-light); }
+.soc-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.soc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.soc-head h3 { margin: 0; font-size: 16px; }
+.soc-summary { margin: 0; color: var(--text-primary); line-height: var(--lh-text); }
+.soc-card .note { margin: 0; }
+.soc-h { margin: 8px 0 2px; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); }
+.soc-opps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.soc-opps li { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.soc-opps p { margin: 4px 0 0; line-height: var(--lh-text); }
+.soc-opp-top { display: flex; align-items: center; gap: 8px; }
+.soc-col ul, .soc-more ul { margin: 4px 0 0; padding-left: 18px; line-height: var(--lh-text); }
+.soc-more summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+.soc-more p { margin: 4px 0 0; }

@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { requireTeam } from "@/lib/auth";
 import { AiError, generate } from "@/lib/ai";
 import { answeredCount, answersOf, buildContext, getStrategy } from "@/lib/strategy";
+import { compactExport, detectAccount } from "@/lib/social";
 import {
   AudienceZ,
   CRITERIA,
@@ -29,6 +30,8 @@ import {
   PremiseItemOutZ,
   PremisesZ,
   QUESTIONS,
+  SocialDigestZ,
+  SOCIAL_PLATFORMS,
   VALIDATIONS,
   type Answers,
   type Critique,
@@ -92,7 +95,7 @@ export async function saveAnswer(clientId: string, qid: number, text: string, cl
       const data = {
         statement: body,
         classification: answers[qid].cls ?? "reported",
-        source: `Discovery Q${qid}: ${q.key}`,
+        source: `Discovery Q${q.n}: ${q.key}`,
       };
       if (existing) await tx.evidence.update({ where: { id: existing.id }, data });
       else {
@@ -115,7 +118,7 @@ export async function askFollowUp(clientId: string, qid: number): Promise<Action
     if (!answers[qid]?.text?.trim()) return { ok: false, error: "Answer the question first" };
     const out = await generate({
       module:
-        "Module: Discovery interviewer. You ask adaptive follow-ups during the 15-question discovery interview. Probe for specifics: an example, what happened next, why it mattered, what someone else would have done, how the customer reacted, what evidence can be shown. Only ask when it resolves real uncertainty or turns a claim into an observable brand truth.",
+        "Module: Discovery interviewer. You ask adaptive follow-ups during the 10-question discovery interview. Probe for specifics: an example, what happened next, why it mattered, what someone else would have done, how the customer reacted, what evidence can be shown. Only ask when it resolves real uncertainty or turns a claim into an observable brand truth.",
       context: buildContext(clientName, s, "discovery"),
       task: `Look at the answer to Q${qid} (${q.key}) and any follow-ups already asked. If the answer is vague, generic or an unsupported claim, write ONE short, conversational follow-up question (under 30 words) that would get a concrete example or evidence. If it is already specific enough, set needed to false.`,
       schema: FollowUpZ,
@@ -254,6 +257,11 @@ export async function generatePositioning(clientId: string, notes?: string): Pro
   });
 }
 
+const socialLine = (s: { socials?: { digest: unknown }[] }) =>
+  s.socials?.some((x) => x.digest)
+    ? " Use the social media analysis: build on what already works for the account, aim at its opportunity areas (high priority first), and don't repeat what underperforms. Say in the reasoning which finding or opportunity each one builds on."
+    : "";
+
 const describeItem = (x: PillarItem | FranchiseItem) => {
   const { status: _s, feedback: _f, previous: _p, ...rest } = x;
   return JSON.stringify(rest);
@@ -316,7 +324,7 @@ export async function generatePillars(clientId: string, notes?: string): Promise
       module: ARCHITECT_MODULE,
       fun: s.funLevel,
       context: buildContext(clientName, s, "positioning"),
-      task: `Define ${minP === maxP ? maxP : `${minP} to ${maxP}`} new content pillars mapped to category entry points, the objective mix for the whole set (kept and new), ${maxF ? `up to ${maxF} new series ideas (returned in franchises)` : "no new series ideas (return an empty franchises list)"}, and voice do's and don'ts drawn from the client's real personality. Shape each pillar and series for the chosen platforms.${platformsLine(s.platforms)}${keepNote}${reviewNote}${notesLine(notes)}`,
+      task: `Define ${minP === maxP ? maxP : `${minP} to ${maxP}`} new content pillars mapped to category entry points, the objective mix for the whole set (kept and new), ${maxF ? `up to ${maxF} new series ideas (returned in franchises)` : "no new series ideas (return an empty franchises list)"}, and voice do's and don'ts drawn from the client's real personality. Shape each pillar and series for the chosen platforms.${platformsLine(s.platforms)}${socialLine(s)}${keepNote}${reviewNote}${notesLine(notes)}`,
       schema: PillarsZ,
       effort: "medium",
     });
@@ -541,7 +549,7 @@ export async function generatePremises(clientId: string, notes?: string): Promis
       module: IDEATE_MODULE,
       fun: s.funLevel,
       context: buildContext(clientName, s, "pillars"),
-      task: `Generate 6 distinct premises spread across the approved pillars, objectives and chosen platforms, varying mechanism, structure and format. Pick formats native to the platforms chosen, and write each premise the way it would work there.${
+      task: `Generate 6 distinct premises spread across the approved pillars, objectives and chosen platforms, varying mechanism, structure and format. Pick formats native to the platforms chosen, and write each premise the way it would work there.${socialLine(s)}${
         existing.length
           ? `\n\nThese already exist; do not repeat or lightly reword them:\n${existing.map((p) => `- ${p.title}: ${p.premise}`).join("\n")}`
           : ""
@@ -734,5 +742,70 @@ export async function sendPremiseToIdeas(id: string, input: z.input<typeof SendZ
     });
     revalidate(p.clientId);
     return { ok: true, data: { ideaId: idea.id } };
+  });
+}
+
+// ==========================================================================
+// Social analysis (MajorSignal exports)
+// ==========================================================================
+
+const MAX_EXPORT = 6_000_000;
+
+export async function addSocialAnalysis(
+  clientId: string,
+  input: { platform: string; fileName: string; text: string },
+): Promise<ActionResult<{ id: string; handle: string | null; platform: string }>> {
+  return run<{ id: string; handle: string | null; platform: string }>(async () => {
+    await requireTeam();
+    if (input.text.length > MAX_EXPORT) return { ok: false, error: "That file is too big (6 MB max)" };
+    let data: unknown;
+    try {
+      data = JSON.parse(input.text);
+    } catch {
+      return { ok: false, error: "That file isn't valid JSON" };
+    }
+    if (!data || typeof data !== "object") return { ok: false, error: "That file has no analysis in it" };
+    const found = detectAccount(data);
+    const platform = SOCIAL_PLATFORMS.some((p) => p.id === input.platform) ? input.platform : (found.platform ?? "instagram");
+    const s = await getStrategy(clientId);
+    const row = await db.socialAnalysis.create({
+      data: { strategyId: s.id, platform, handle: found.handle, fileName: input.fileName.slice(0, 200), data: json(data) },
+      select: { id: true, handle: true, platform: true },
+    });
+    revalidate(clientId);
+    return { ok: true, data: row };
+  });
+}
+
+export async function analyseSocial(clientId: string, id: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireTeam();
+    const { clientName, s } = await load(clientId);
+    const row = await db.socialAnalysis.findFirst({ where: { id, strategyId: s.id } });
+    if (!row) return { ok: false, error: "That analysis is gone" };
+    const name = SOCIAL_PLATFORMS.find((p) => p.id === row.platform)?.name ?? row.platform;
+    const others = { ...s, socials: s.socials.filter((x) => x.id !== id) };
+    const out = await generate({
+      module:
+        "Module: Social audit. You read a MajorSignal export of a brand's own social account (posts, captions, formats, reach, views, likes, comments, saves, shares, follower and audience data, and any analysis MajorSignal already did) and find where the content opportunities are. Judge posts against the account's own averages, not against big creators. Name real posts and numbers as proof. Separate what the data shows from what you infer, and do not invent numbers that aren't in the export.",
+      context: buildContext(clientName, others, "discovery"),
+      task: `Here is the MajorSignal export for the client's ${name} account${row.handle ? ` @${row.handle}` : ""} (file: ${row.fileName}). Digest it: who the account is, how it performs, what works, what doesn't, what the audience signals say, how it sounds today, and the content opportunity areas worth pursuing, ranked by priority. Tie opportunities to the client's interview answers where they fit.\n\n<majorsignal_export>\n${compactExport(row.data)}\n</majorsignal_export>`,
+      schema: SocialDigestZ,
+      effort: "medium",
+      maxTokens: 12000,
+    });
+    await db.socialAnalysis.update({ where: { id }, data: { digest: json(out), digestedAt: new Date() } });
+    revalidate(clientId);
+    return { ok: true };
+  });
+}
+
+export async function deleteSocialAnalysis(clientId: string, id: string): Promise<ActionResult> {
+  return run(async () => {
+    await requireTeam();
+    const s = await getStrategy(clientId);
+    await db.socialAnalysis.deleteMany({ where: { id, strategyId: s.id } });
+    revalidate(clientId);
+    return { ok: true };
   });
 }

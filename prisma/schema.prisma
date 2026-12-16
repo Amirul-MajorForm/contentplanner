@@ -318,6 +318,7 @@ model Strategy {
 
   client   Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
   evidence Evidence[]
+  socials  SocialAnalysis[]
   versions StrategyVersion[]
   premises Premise[]
 }
@@ -531,4 +532,23 @@ model CarouselPhoto {
   carousel Carousel @relation(fields: [carouselId], references: [id], onDelete: Cascade)
 
   @@index([carouselId])
+}
+
+/// A MajorSignal export of one of the client's own social accounts, plus Claude's digest of it.
+model SocialAnalysis {
+  id         String    @id @default(cuid())
+  strategyId String
+  platform   String
+  handle     String?
+  fileName   String
+  /// The uploaded export, as parsed JSON
+  data       Json
+  /// SocialDigest: what works, what doesn't, opportunity areas
+  digest     Json?
+  digestedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  strategy Strategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+
+  @@index([strategyId])
 }

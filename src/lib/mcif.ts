@@ -4,23 +4,32 @@
  */
 import { z } from "zod";
 
+/**
+ * The 10 essential discovery questions. Ids are kept from the original 15-question
+ * interview so saved answers and evidence still line up; show `n` to people.
+ */
 export const QUESTIONS = [
-  { id: 1, key: "Origin", q: "How did you get started, and what experiences have shaped the way you do your work today?" },
-  { id: 2, key: "Motivation", q: "What part of your work gives you the most satisfaction, and what keeps you doing it?" },
-  { id: 3, key: "Values", q: "What would you never compromise on? Can you recall a time when sticking to that principle cost you something?" },
-  { id: 4, key: "Conviction", q: "What do you believe about your industry that others might disagree with, or what have you changed your mind about over time?" },
-  { id: 5, key: "Judgement", q: "When would you advise someone against buying your product or using your service?" },
-  { id: 6, key: "Differentiation", q: "What are you particularly good at that customers or competitors may not immediately notice?" },
-  { id: 7, key: "Behavioural signatures", q: "What do you do in your work that other people might find excessive, unusual or amusing?" },
-  { id: 8, key: "Proof", q: "Tell us about a memorable customer situation, difficult problem or achievement. What happened, what did you do, and what was the outcome?" },
-  { id: 9, key: "Personality", q: "How would friends or colleagues describe you, what do they tease you about, and what might surprise customers about you?" },
-  { id: 10, key: "Audience", q: "Who are your customers today, and which types of customers would you ideally like more of?" },
-  { id: 11, key: "Buying situations", q: "What usually happens in someone's life or business before they approach you, and what are they trying to achieve?" },
-  { id: 12, key: "Consumer tension", q: "What are customers most worried, confused or embarrassed about, and what stops them from taking action?" },
-  { id: 13, key: "Customer perception", q: "Why do customers choose you, what do they appreciate that you didn't expect, and what would you like them to say when recommending you?" },
-  { id: 14, key: "Editorial identity", q: "What would you like to be known for, what should people gain from following you, and which creators or communication styles feel natural to you?" },
-  { id: 15, key: "Commercial success", q: "Which products, services or customer actions matter most, and what would make this social media engagement successful for you?" },
+  { id: 1, n: 1, key: "Origin and motivation", q: "How did you get started, what has shaped the way you work, and what keeps you doing it?" },
+  { id: 3, n: 2, key: "Values and convictions", q: "What would you never compromise on, and what do you believe about your industry that others might disagree with?" },
+  { id: 6, n: 3, key: "Differentiation", q: "What are you particularly good at, or do that others might find excessive or unusual, that customers or competitors may not immediately notice?" },
+  { id: 8, n: 4, key: "Proof", q: "Tell us about a memorable customer situation, difficult problem or achievement. What happened, what did you do, and what was the outcome?" },
+  { id: 9, n: 5, key: "Personality", q: "How would friends or colleagues describe you, what do they tease you about, and what might surprise customers about you?" },
+  { id: 10, n: 6, key: "Audience", q: "Who are your customers today, and which types of customers would you ideally like more of?" },
+  { id: 11, n: 7, key: "Buying situations and tensions", q: "What is happening in a customer's life or business before they come to you, and what worries, confuses or stops them from acting?" },
+  { id: 13, n: 8, key: "Customer perception", q: "Why do customers choose you, what do they appreciate that you didn't expect, and what would you like them to say when recommending you?" },
+  { id: 14, n: 9, key: "Editorial identity", q: "What would you like to be known for, what should people gain from following you, and which creators or communication styles feel natural to you?" },
+  { id: 15, n: 10, key: "Commercial success", q: "Which products, services or customer actions matter most, and what would make this social media engagement successful for you?" },
 ] as const;
+export type Question = (typeof QUESTIONS)[number];
+
+/** Questions from the older 15-question interview. Answers already given still feed the strategy. */
+export const RETIRED_QUESTIONS: Record<number, { key: string; q: string }> = {
+  2: { key: "Motivation", q: "What part of your work gives you the most satisfaction, and what keeps you doing it?" },
+  4: { key: "Conviction", q: "What do you believe about your industry that others might disagree with, or what have you changed your mind about over time?" },
+  5: { key: "Judgement", q: "When would you advise someone against buying your product or using your service?" },
+  7: { key: "Behavioural signatures", q: "What do you do in your work that other people might find excessive, unusual or amusing?" },
+  12: { key: "Consumer tension", q: "What are customers most worried, confused or embarrassed about, and what stops them from taking action?" },
+};
 
 export const MIN_ANSWERS = 5;
 
@@ -29,6 +38,7 @@ export const STAGES = ["Discover", "Understand", "Position", "Architect", "Ideat
 export const SECTIONS = [
   { id: "discovery", label: "Discovery" },
   { id: "evidence", label: "Evidence bank" },
+  { id: "socials", label: "Social analysis" },
   { id: "audience", label: "Audience" },
   { id: "positioning", label: "Positioning" },
   { id: "platforms", label: "Platforms" },
@@ -272,3 +282,39 @@ export function premiseBand(score: number | null | undefined): "ready" | "refine
   if (score == null) return null;
   return score >= PASS_SCORE ? "ready" : score >= REFINE_SCORE ? "refine" : "rework";
 }
+
+// --------------------------------------------------------------------------
+// Social analysis: a MajorSignal export of an Instagram or TikTok account,
+// digested by Claude into what works, what doesn't and where the openings are.
+// --------------------------------------------------------------------------
+
+export const SOCIAL_PLATFORMS = [
+  { id: "instagram", name: "Instagram" },
+  { id: "tiktok", name: "TikTok" },
+] as const;
+export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number]["id"];
+
+const FindingZ = z.object({
+  finding: z.string(),
+  proof: z.string().describe("The numbers or posts from the export that show it"),
+});
+
+export const SocialDigestZ = z.object({
+  account: z.string().describe("Who the account is and its size: handle, followers, posting rhythm, period covered"),
+  summary: z.string().describe("Two or three sentences on how the account is performing and why"),
+  working: z.array(FindingZ).describe("Themes, formats, hooks and styles that perform above the account's norm"),
+  notWorking: z.array(FindingZ).describe("What underperforms or wastes effort"),
+  audienceSignals: z.array(z.string()).describe("What comments, saves, shares and audience data say about who is watching and what they want"),
+  voice: z.string().describe("How the account sounds and looks today"),
+  opportunities: z.array(
+    z.object({
+      area: z.string().describe("A content area or approach worth doing more of, or starting"),
+      why: z.string(),
+      proof: z.string(),
+      formats: z.string().describe("Formats and platform features that suit it"),
+      priority: z.enum(["high", "medium", "low"]),
+    }),
+  ),
+  gaps: z.array(z.string()).describe("What the export can't tell us, worth checking"),
+});
+export type SocialDigest = z.infer<typeof SocialDigestZ>;

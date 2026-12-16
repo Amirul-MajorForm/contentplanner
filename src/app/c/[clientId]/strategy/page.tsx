@@ -3,7 +3,7 @@ import { requireTeamPage } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { aiEnabled } from "@/lib/ai";
 import { answersOf, getStrategy, stageProgress } from "@/lib/strategy";
-import { SECTIONS, type Audience, type Pillars, type Positioning, type SectionId } from "@/lib/mcif";
+import { SECTIONS, type Audience, type Pillars, type Positioning, type SectionId, type SocialDigest } from "@/lib/mcif";
 import { StrategyView } from "@/components/strategy/StrategyView";
 
 export const metadata = { title: "Strategy" };
@@ -53,6 +53,14 @@ export default async function StrategyPage({
         funLevel: s.funLevel,
         platforms: s.platforms,
       }}
+      socials={s.socials.map((x) => ({
+        id: x.id,
+        platform: x.platform,
+        handle: x.handle,
+        fileName: x.fileName,
+        digest: x.digest as SocialDigest | null,
+        createdAt: x.createdAt,
+      }))}
       evidence={s.evidence.map((e) => ({
         id: e.id,
         code: e.code,

@@ -58,25 +58,24 @@ Analyse contradictions and combinations of traits. A warm, playful person who is
 
 Maintain a reusable evidence bank of case studies, customer stories, results, anecdotes, photographs, demonstrations, quotes, processes and third-party validation. Never invent beliefs, experiences, outcomes, testimonials or dialogue presented as factual.
 
-### 3.1 Initial discovery questionnaire — exactly 15 core questions
+### 3.1 Initial discovery questionnaire: 10 essential questions
 
-Use as a guided interview or adaptive onboarding questionnaire. Encourage concrete examples; the client may skip irrelevant questions. Questions apply to individuals or to founders, team members and brand representatives. Capture answers verbatim where possible before extracting insights.
+Use as a guided interview or adaptive onboarding questionnaire. Encourage concrete examples; the client may skip irrelevant questions. Questions apply to individuals or to founders, team members and brand representatives. Capture answers verbatim where possible before extracting insights. (This was 15 questions; overlapping ones were merged. Answers given to the older questions still feed the strategy.)
 
-1. **Origin:** How did you get started, and what experiences have shaped the way you do your work today?
-2. **Motivation:** What part of your work gives you the most satisfaction, and what keeps you doing it?
-3. **Values:** What would you never compromise on? Can you recall a time when sticking to that principle cost you something?
-4. **Conviction:** What do you believe about your industry that others might disagree with, or what have you changed your mind about over time?
-5. **Judgement:** When would you advise someone against buying your product or using your service?
-6. **Differentiation:** What are you particularly good at that customers or competitors may not immediately notice?
-7. **Behavioural signatures:** What do you do in your work that other people might find excessive, unusual or amusing?
-8. **Proof:** Tell us about a memorable customer situation, difficult problem or achievement. What happened, what did you do, and what was the outcome?
-9. **Personality:** How would friends or colleagues describe you, what do they tease you about, and what might surprise customers about you?
-10. **Audience:** Who are your customers today, and which types of customers would you ideally like more of?
-11. **Buying situations:** What usually happens in someone's life or business before they approach you, and what are they trying to achieve?
-12. **Consumer tension:** What are customers most worried, confused or embarrassed about, and what stops them from taking action?
-13. **Customer perception:** Why do customers choose you, what do they appreciate that you didn't expect, and what would you like them to say when recommending you?
-14. **Editorial identity:** What would you like to be known for, what should people gain from following you, and which creators or communication styles feel natural to you?
-15. **Commercial success:** Which products, services or customer actions matter most, and what would make this social media engagement successful for you?
+1. **Origin and motivation:** How did you get started, what has shaped the way you work, and what keeps you doing it?
+2. **Values and convictions:** What would you never compromise on, and what do you believe about your industry that others might disagree with?
+3. **Differentiation:** What are you particularly good at, or do that others might find excessive or unusual, that customers or competitors may not immediately notice?
+4. **Proof:** Tell us about a memorable customer situation, difficult problem or achievement. What happened, what did you do, and what was the outcome?
+5. **Personality:** How would friends or colleagues describe you, what do they tease you about, and what might surprise customers about you?
+6. **Audience:** Who are your customers today, and which types of customers would you ideally like more of?
+7. **Buying situations and tensions:** What is happening in a customer's life or business before they come to you, and what worries, confuses or stops them from acting?
+8. **Customer perception:** Why do customers choose you, what do they appreciate that you didn't expect, and what would you like them to say when recommending you?
+9. **Editorial identity:** What would you like to be known for, what should people gain from following you, and which creators or communication styles feel natural to you?
+10. **Commercial success:** Which products, services or customer actions matter most, and what would make this social media engagement successful for you?
+
+### 3.1b Social analysis (optional)
+
+Upload a MajorSignal analysis (.json) of the client's own Instagram or TikTok. Claude digests it into what works, what underperforms, audience signals, current voice and ranked content opportunity areas. The digest is treated as observed evidence and feeds audience, positioning, pillars and premises.
 
 ### 3.2 Adaptive follow-ups (not additional mandatory core questions)
 
@@ -93,7 +92,7 @@ Surface only questions needed to resolve uncertainty. Optional branches:
 - Commercial: priority offerings, business margins or lead value if available, goals, measurement, sales capacity.
 - Production and safety: preferred language/tone, on-camera comfort, opinion tolerance, consent for customers/team, spontaneous filming, accessible locations and materials, budget, cadence, restricted topics, regulatory requirements and approvals.
 
-Collect production and compliance constraints in a separate lightweight setup panel or adaptive follow-up, rather than expanding the initial 15-question interview. These fields must be resolved before production approval.
+Collect production and compliance constraints in a separate lightweight setup panel or adaptive follow-up, rather than expanding the initial 10-question interview. These fields must be resolved before production approval.
 
 ## 4. Understand: consumer and cultural intelligence
 
@@ -315,7 +314,7 @@ The application should be modular and use a persistent client brain rather than 
 
 | Module | Function |
 |---|---|
-| Client Discovery | 15-question adaptive interview, raw answers, follow-up branches |
+| Client Discovery | 10-question adaptive interview, optional MajorSignal social analysis, raw answers, follow-up branches |
 | Brand Intelligence | Identity, personality, values, convictions, evidence bank |
 | Consumer Intelligence | Segments, needs, objections, CEPs, language |
 | Landscape Intelligence | Competitors, creator references, conventions and opportunities |
@@ -536,7 +535,7 @@ Potential format franchises: casual property conversations (Kopi with Kuan), dea
 
 ### Phase 1 — Strategic Brain (MVP)
 
-Build client workspaces, the 15-question discovery flow, source ingestion, evidence records, intelligence profiles, alternative positioning recommendations, strategy approval and persistent voice/constraints. Allow editing, source inspection and export of structured strategy. Prioritise quality over automatic generation volume.
+Build client workspaces, the 10-question discovery flow, source ingestion, evidence records, intelligence profiles, alternative positioning recommendations, strategy approval and persistent voice/constraints. Allow editing, source inspection and export of structured strategy. Prioritise quality over automatic generation volume.
 
 ### Phase 2 — Creative Brain
 
@@ -548,7 +547,7 @@ Build published asset mapping, content tagging, performance ingestion, objective
 
 ### Acceptance criteria
 
-- A client can complete exactly 15 core discovery questions and receive tailored optional follow-ups without needing to answer an exhaustive form.
+- A client can complete 10 essential discovery questions and receive tailored optional follow-ups without needing to answer an exhaustive form.
 - The system preserves raw answers, sources, uncertainty and approval state.
 - Material recommendations can be traced to client evidence or explicitly labelled hypotheses.
 - At least two plausible strategic alternatives can be compared with meaningful trade-offs.
@@ -569,4 +568,4 @@ Use this document as the product requirements and methodology source. First insp
 
 ## 18. Limitations and decisions
 
-The eight-stage architecture, data contracts, module boundaries, scorecard thresholds, timing heuristics and roadmap are proposed MajorForm design choices, not established scientific findings. The 15-question interview consolidates overlapping topics; competition, production and compliance depth is retained via adaptive follow-ups rather than the mandatory core. This brief specifies the intelligence and workflow layer; exact stack, UI styling, authentication, storage, model provider, cost controls and integration contracts remain implementation decisions. The research supports component principles, but the combined system requires testing. AI-inferred consumer psychology is not a substitute for actual consumer research.
+The eight-stage architecture, data contracts, module boundaries, scorecard thresholds, timing heuristics and roadmap are proposed MajorForm design choices, not established scientific findings. The 10-question interview consolidates overlapping topics; competition, production and compliance depth is retained via adaptive follow-ups rather than the mandatory core. This brief specifies the intelligence and workflow layer; exact stack, UI styling, authentication, storage, model provider, cost controls and integration contracts remain implementation decisions. The research supports component principles, but the combined system requires testing. AI-inferred consumer psychology is not a substitute for actual consumer research.
