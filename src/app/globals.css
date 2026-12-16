@@ -2050,3 +2050,13 @@ select.shots-input { cursor: pointer; }
 .idea-critic-head .note { margin: 2px 0 0; }
 .idea-critic-sum { margin: 0; color: var(--text-secondary); line-height: 1.5; font-size: 14px; }
 .idea-critic-fixes { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; display: flex; flex-direction: column; gap: 4px; }
+
+/* Shotlist: paste a script */
+.shots-top-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.shots-paste { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border-soft); border-radius: 14px; background: var(--surface-alt); }
+.shots-paste-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.shots-paste-from { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+.shots-paste-from .input { width: auto; min-height: 34px; padding-top: 0; padding-bottom: 0; }
+.shots-paste .textarea { background: var(--surface); }
+.shots-paste-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.shots-paste-foot .note { margin-right: auto; }

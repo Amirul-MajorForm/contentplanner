@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addShot, deleteShot, updateShot, type ShotPatch, type ShotRow } from "@/app/shot-actions";
+import { addShot, deleteShot, pasteShots, updateShot, type ShotPatch, type ShotRow } from "@/app/shot-actions";
+import { isMultiPaste, parsePaste, type PasteField } from "@/lib/shots";
 import { Icon } from "./Icon";
 import { useToast } from "./Toast";
 
@@ -52,6 +53,39 @@ export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: Sh
   };
 
   const count = (k: TickKey) => rows.filter((r) => r[k]).length;
+  const [pasting, startPaste] = useTransition();
+  const [panel, setPanel] = useState(false);
+
+  /** Spreads pasted lines down the column from row `start`, adding shots as needed. */
+  const paste = (start: number, field: PasteField, text: string) => {
+    const parsed = parsePaste(text, field);
+    if (!parsed.length) return;
+    // Warn before replacing filled cells below the one being pasted into.
+    const keyOf = (f: PasteField) => (f === "title" ? "title" : f) as keyof ShotRow;
+    const replaced = parsed.slice(1).reduce((n, row, k) => {
+      const r = rows[start + 1 + k];
+      if (!r) return n;
+      return n + Object.keys(row).filter((f) => f !== "title" ? r[keyOf(f as PasteField)] : r.title && !/^(New shot|Shot \d+)$/.test(r.title)).length;
+    }, 0);
+    if (replaced && !confirm(`This replaces ${replaced} filled cell${replaced === 1 ? "" : "s"} in the rows below. Carry on?`)) return;
+    startPaste(async () => {
+      const res = await pasteShots(ideaId, { start, rows: parsed });
+      if (!res.ok) return toast(res.error, "error");
+      const d = res.data!;
+      setRows(d.shots);
+      setPanel(false);
+      toast(
+        [d.filled && `Filled ${d.filled} row${d.filled === 1 ? "" : "s"}`, d.added && `added ${d.added} shot${d.added === 1 ? "" : "s"}`].filter(Boolean).join(", ").replace(/^a/, "A") +
+          (d.skippedLinks ? `. ${d.skippedLinks} link${d.skippedLinks === 1 ? " wasn't" : "s weren't"} a full https:// link and ${d.skippedLinks === 1 ? "was" : "were"} left out` : ""),
+      );
+      router.refresh();
+    });
+  };
+  const onPaste = (i: number, field: PasteField) => (text: string) => {
+    if (!isMultiPaste(text)) return false;
+    paste(i, field, text);
+    return true;
+  };
 
   return (
     <div className="shots">
@@ -64,11 +98,17 @@ export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: Sh
           ))}
         </div>
         {canEdit && (
-          <button type="button" className="btn" disabled={adding} onClick={() => add()}>
-            <Icon name="plus" size={14} /> Add shot
-          </button>
+          <div className="shots-top-acts">
+            <button type="button" className="btn" aria-expanded={panel} disabled={pasting} onClick={() => setPanel((x) => !x)}>
+              <Icon name="text" size={14} /> {pasting ? "Pasting…" : "Paste script"}
+            </button>
+            <button type="button" className="btn" disabled={adding} onClick={() => add()}>
+              <Icon name="plus" size={14} /> Add shot
+            </button>
+          </div>
         )}
       </div>
+      {canEdit && panel && <PastePanel rows={rows} pending={pasting} onCancel={() => setPanel(false)} onPaste={paste} />}
 
       {rows.length === 0 ? (
         <p className="note">No shots yet.{canEdit ? " Add the first one." : ""}</p>
@@ -95,7 +135,7 @@ export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: Sh
                 <tr key={r.id} className={r.done && r.voDone && r.editDone ? "complete" : ""}>
                   <td className="c-n">{i + 1}</td>
                   <td className="c-shot">
-                    <Cell value={r.title} edit={canEdit} multiline label={`Shot ${i + 1} description`} autoFocus={focusId.current === r.id} required onSave={(v) => save(r.id, { title: v })} />
+                    <Cell value={r.title} edit={canEdit} multiline label={`Shot ${i + 1} description`} autoFocus={focusId.current === r.id} required onSave={(v) => save(r.id, { title: v })} onPasteMany={onPaste(i, "title")} />
                   </td>
                   {TICKS.map(([k, label]) => (
                     <td key={k} className="c-tick">
@@ -121,14 +161,14 @@ export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: Sh
                     )}
                   </td>
                   <td className="c-loc">
-                    <Cell value={r.location ?? ""} edit={canEdit} label={`Shot ${i + 1} location`} placeholder="Where" onSave={(v) => save(r.id, { location: v })} />
+                    <Cell value={r.location ?? ""} edit={canEdit} label={`Shot ${i + 1} location`} placeholder="Where" onSave={(v) => save(r.id, { location: v })} onPasteMany={onPaste(i, "location")} />
                   </td>
                   <td className="c-vo">
-                    <Cell value={r.notes ?? ""} edit={canEdit} multiline label={`Shot ${i + 1} voiceover`} placeholder="Voiceover line" onSave={(v) => save(r.id, { notes: v })} />
+                    <Cell value={r.notes ?? ""} edit={canEdit} multiline label={`Shot ${i + 1} voiceover`} placeholder="Voiceover line" onSave={(v) => save(r.id, { notes: v })} onPasteMany={onPaste(i, "notes")} />
                   </td>
                   <td className="c-ref">
                     <div className="shots-ref">
-                      {canEdit && <Cell value={r.refUrl ?? ""} edit label={`Shot ${i + 1} reference link`} placeholder="Paste a link" onSave={(v) => save(r.id, { refUrl: v })} />}
+                      {canEdit && <Cell value={r.refUrl ?? ""} edit label={`Shot ${i + 1} reference link`} placeholder="Paste a link" onSave={(v) => save(r.id, { refUrl: v })} onPasteMany={onPaste(i, "refUrl")} />}
                       {r.refUrl && (
                         <a href={r.refUrl} target="_blank" rel="noreferrer" className="shots-open" title={r.refUrl}>
                           {canEdit ? <Icon name="external" size={14} /> : <>Open <Icon name="external" size={12} /></>}
@@ -138,7 +178,7 @@ export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: Sh
                     </div>
                   </td>
                   <td className="c-com">
-                    <Cell value={r.comments ?? ""} edit={canEdit} multiline label={`Shot ${i + 1} comments`} placeholder="Notes for the crew" onSave={(v) => save(r.id, { comments: v })} />
+                    <Cell value={r.comments ?? ""} edit={canEdit} multiline label={`Shot ${i + 1} comments`} placeholder="Notes for the crew" onSave={(v) => save(r.id, { comments: v })} onPasteMany={onPaste(i, "comments")} />
                   </td>
                   {canEdit && (
                     <td className="c-act">
@@ -172,6 +212,7 @@ function Cell({
   required,
   autoFocus,
   onSave,
+  onPasteMany,
 }: {
   value: string;
   edit: boolean;
@@ -181,6 +222,8 @@ function Cell({
   required?: boolean;
   autoFocus?: boolean;
   onSave: (v: string) => void;
+  /** Gets a multi-line or spreadsheet paste; returns true when it handled it. */
+  onPasteMany?: (text: string) => boolean;
 }) {
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
@@ -214,6 +257,15 @@ function Cell({
     value: v,
     autoFocus: autoFocus || (multiline && open),
     onBlur: commit,
+    onPaste: (e: React.ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
+      const text = e.clipboardData.getData("text/plain");
+      if (onPasteMany && onPasteMany(text)) {
+        e.preventDefault();
+        setV(value);
+        setOpen(false);
+        e.currentTarget.blur();
+      }
+    },
   };
   return multiline ? (
     <textarea
@@ -238,5 +290,83 @@ function Cell({
         if (e.key === "Escape") setV(value);
       }}
     />
+  );
+}
+
+const PASTE_COLUMNS: { id: PasteField; label: string }[] = [
+  { id: "notes", label: "VO" },
+  { id: "title", label: "Shot" },
+  { id: "comments", label: "Comments" },
+];
+
+/** Paste a whole script or shotlist: one row per paragraph, or keep columns from a spreadsheet. */
+function PastePanel({ rows, pending, onCancel, onPaste }: { rows: ShotRow[]; pending: boolean; onCancel: () => void; onPaste: (start: number, field: PasteField, text: string) => void }) {
+  const [text, setText] = useState("");
+  const [field, setField] = useState<PasteField>("notes");
+  const isEmpty = (r: ShotRow) => (field === "title" ? !r.title || /^(New shot|Shot \d+)$/.test(r.title) : !r[field as keyof ShotRow]);
+  const firstFree = (() => {
+    const i = rows.findIndex(isEmpty);
+    return i < 0 ? rows.length : i;
+  })();
+  const [start, setStart] = useState<number | null>(null);
+  const from = start ?? firstFree;
+  const parsed = parsePaste(text, field);
+  const fills = Math.max(0, Math.min(parsed.length, rows.length - from));
+  const adds = parsed.length - fills;
+  const tabbed = text.includes("\t");
+  return (
+    <form
+      className="shots-paste"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onPaste(from, field, text);
+      }}
+    >
+      <div className="shots-paste-head">
+        <div className="seg" role="group" aria-label="Paste into column">
+          {PASTE_COLUMNS.map((c) => (
+            <button key={c.id} type="button" aria-pressed={field === c.id} onClick={() => setField(c.id)}>
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <label className="shots-paste-from">
+          Start at
+          <select className="input" value={from} onChange={(e) => setStart(Number(e.target.value))}>
+            {rows.map((r, i) => (
+              <option key={r.id} value={i}>
+                Row {i + 1}
+              </option>
+            ))}
+            <option value={rows.length}>After the last row</option>
+          </select>
+        </label>
+      </div>
+      <label className="sr-only" htmlFor="shots-paste-text">
+        Script or shotlist to paste
+      </label>
+      <textarea
+        id="shots-paste-text"
+        className="textarea"
+        rows={6}
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={"Paste the script here. Each paragraph becomes its own row.\n\nCopying from Google Sheets or Excel keeps the columns, starting from the column you pick."}
+      />
+      <div className="shots-paste-foot">
+        <span className="note" aria-live="polite">
+          {parsed.length
+            ? `${parsed.length} ${tabbed ? "row" : "line"}${parsed.length === 1 ? "" : "s"}${fills ? `, fills rows ${from + 1} to ${from + fills}` : ""}${adds ? `${fills ? " and" : ","} adds ${adds} new shot${adds === 1 ? "" : "s"}` : ""}`
+            : "Tip: you can also paste straight into any cell in the table."}
+        </span>
+        <button type="button" className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={pending || !parsed.length}>
+          {pending ? "Pasting…" : "Paste"}
+        </button>
+      </div>
+    </form>
   );
 }

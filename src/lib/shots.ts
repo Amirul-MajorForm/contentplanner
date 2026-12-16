@@ -1,0 +1,36 @@
+/** Text columns a shotlist paste can fill, in table order (what a tab moves you through). */
+export const PASTE_FIELDS = ["title", "shotType", "location", "notes", "refUrl", "comments"] as const;
+export type PasteField = (typeof PASTE_FIELDS)[number];
+export type PasteRow = Partial<Record<PasteField, string>>;
+
+const stripMarker = (s: string) => s.replace(/^\s*(?:[-*•]|\d{1,3}[.)])\s+/, "").trim();
+const unquote = (s: string) => (/^".*"$/s.test(s) ? s.slice(1, -1).replace(/""/g, '"') : s);
+
+/**
+ * Turns pasted text into rows. Tab-separated text (copied from a spreadsheet) keeps its columns,
+ * starting from the column it was pasted into. Plain text becomes one row per paragraph, or one
+ * per line when there are no blank lines. Bullets and "1." numbering are dropped.
+ */
+export function parsePaste(text: string, startField: PasteField): PasteRow[] {
+  const t = text.replace(/\r\n?/g, "\n").replace(/ /g, " ").trim();
+  if (!t) return [];
+  const from = PASTE_FIELDS.indexOf(startField);
+  if (t.includes("\t")) {
+    return t
+      .split("\n")
+      .filter((l) => l.trim())
+      .map((l) => {
+        const row: PasteRow = {};
+        l.split("\t").forEach((cell, j) => {
+          const f = PASTE_FIELDS[from + j];
+          if (f) row[f] = unquote(cell.trim()).trim();
+        });
+        return row;
+      });
+  }
+  const parts = /\n\s*\n/.test(t) ? t.split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, " ")) : t.split("\n");
+  return parts.map(stripMarker).filter(Boolean).map((v) => ({ [startField]: v }));
+}
+
+/** True when a paste should spread over several rows rather than go into one cell. */
+export const isMultiPaste = (text: string) => parsePaste(text, "title").length > 1 || text.includes("\t");

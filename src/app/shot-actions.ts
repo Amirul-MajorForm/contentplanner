@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireTeam } from "@/lib/auth";
+import { PASTE_FIELDS } from "@/lib/shots";
 import type { ActionResult } from "./actions";
 
 const revalidate = (clientId: string, ideaId: string) => {
@@ -87,4 +88,75 @@ export async function deleteShot(shotId: string): Promise<ActionResult> {
   await db.shot.delete({ where: { id: shotId } });
   revalidate(shot.idea.clientId, shot.ideaId);
   return { ok: true };
+}
+
+const PasteZ = z.object({
+  start: z.number().int().min(0).max(500),
+  rows: z
+    .array(z.partialRecord(z.enum(PASTE_FIELDS), z.string().max(2000)))
+    .min(1)
+    .max(200, "That's more than 200 rows. Paste it in parts."),
+});
+
+/**
+ * Paste many lines at once, like a spreadsheet: row `start` onwards is overwritten in the
+ * pasted columns, and new shots are added at the end for whatever doesn't fit.
+ */
+export async function pasteShots(
+  ideaId: string,
+  input: z.input<typeof PasteZ>,
+): Promise<ActionResult<{ shots: ShotRow[]; filled: number; added: number; skippedLinks: number }>> {
+  await requireTeam();
+  const p = PasteZ.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Couldn't paste that" };
+  const idea = await db.idea.findUnique({ where: { id: ideaId }, select: { clientId: true, shootLocation: true } });
+  if (!idea) return { ok: false, error: "That idea is gone" };
+  const shots = await db.shot.findMany({ where: { ideaId }, orderBy: { position: "asc" }, select: { id: true, position: true } });
+  if (Math.max(shots.length, p.data.start + p.data.rows.length) > 300)
+    return { ok: false, error: "A shotlist can hold 300 shots" };
+
+  let skippedLinks = 0;
+  const clean = p.data.rows.map((r) => {
+    const out: Record<string, string | null> = {};
+    for (const f of PASTE_FIELDS) {
+      if (r[f] === undefined) continue;
+      const v = r[f]!.trim();
+      if (f === "title") out.title = v.slice(0, 500) || null;
+      else if (f === "refUrl") {
+        if (v && !/^https?:\/\/\S+$/i.test(v)) skippedLinks++;
+        out.refUrl = v && /^https?:\/\/\S+$/i.test(v) ? v : null;
+      } else out[f] = v.slice(0, f === "shotType" ? 60 : f === "location" ? 200 : 2000) || null;
+    }
+    return out;
+  });
+
+  let last = shots[shots.length - 1]?.position ?? 0;
+  let filled = 0;
+  let added = 0;
+  await db.$transaction(
+    clean.map((data, k) => {
+      const i = p.data.start + k;
+      const existing = shots[i];
+      if (existing) {
+        filled++;
+        // An empty description never wipes an existing one.
+        const { title, ...rest } = data;
+        return db.shot.update({ where: { id: existing.id }, data: title ? { ...rest, title } : rest });
+      }
+      added++;
+      last += 1000;
+      return db.shot.create({
+        data: {
+          ideaId,
+          position: last,
+          location: idea.shootLocation || null,
+          ...data,
+          title: data.title || `Shot ${i + 1}`,
+        },
+      });
+    }),
+  );
+  revalidate(idea.clientId, ideaId);
+  const all = await db.shot.findMany({ where: { ideaId }, orderBy: { position: "asc" }, select: SELECT });
+  return { ok: true, data: { shots: all, filled, added, skippedLinks } };
 }
