@@ -1,6 +1,7 @@
 "use client";
 
 import type { ShotRow } from "@/app/shot-actions";
+import type { IdeaBrief } from "@/app/actions";
 import { ShotList } from "./ShotList";
 import Link from "next/link";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
@@ -11,7 +12,7 @@ import { useShell } from "./Shell";
 import { useToast } from "./Toast";
 import { EditCards, type EditCardData } from "./edits/EditsView";
 import { UploadSheet } from "./edits/UploadSheet";
-import { ClientBrief, DecisionCard, IdeaComments, ShareCard, type IdeaComment } from "./IdeaCollab";
+import { BriefDetails, ClientBrief, DecisionCard, IdeaComments, ShareCard, type IdeaComment } from "./IdeaCollab";
 import {
   DASH,
   FORMATS,
@@ -49,6 +50,11 @@ export type DetailIdea = {
   edits: EditCardData[];
   storageOn: boolean;
   shots: ShotRow[];
+  requestType: string | null;
+  aspect: string | null;
+  dueDate: string | null;
+  brief: IdeaBrief | null;
+  fromClient: boolean;
   premise: { id: string; score: number | null } | null;
   sharedWithClient: boolean;
   clientDecision: "approved" | "changes_requested" | null;
@@ -171,13 +177,15 @@ export function IdeaDetailView({
       <div className={`content ${tab === "shots" ? "content-shots" : "content-narrow"}`}>
         {tab === "brief" && !isTeam && (
           <div id="panel-brief" role="tabpanel" style={{ display: "contents" }}>
-            <DecisionCard idea={idea} />
+            {!idea.fromClient && <DecisionCard idea={idea} />}
+            <BriefDetails idea={idea} />
             <ClientBrief idea={idea} />
           </div>
         )}
         {tab === "brief" && isTeam && (
           <div id="panel-brief" role="tabpanel" style={{ display: "contents" }}>
-            <ShareCard idea={idea} />
+            <BriefDetails idea={idea} />
+            {!idea.fromClient && <ShareCard idea={idea} />}
             {idea.premise && (
               <div className="banner info">
                 From the strategy premise board{idea.premise.score != null ? ` · critic ${idea.premise.score}/50` : ""}

@@ -118,6 +118,59 @@ export function DecisionCard({ idea }: { idea: DetailIdea }) {
   );
 }
 
+/** What a brief asked for: request type, size, deadline, raw files and the must-haves. */
+export function BriefDetails({ idea }: { idea: DetailIdea }) {
+  const b = idea.brief ?? {};
+  if (!idea.requestType && !idea.dueDate && !idea.aspect && !Object.keys(b).length) return null;
+  const rows: [string, React.ReactNode][] = [
+    ["Objective", b.objective],
+    ["Must include", b.mustInclude],
+    ["On-screen text", b.onScreenText],
+    ["Music and tone", b.music],
+    ["Avoid", b.avoid],
+  ];
+  return (
+    <div className="card brief-list brief-details">
+      <div className="brief-head">
+        <span className={`pill ${idea.requestType === "edit" ? "pill-paused" : "pill-accent"}`}>
+          {idea.requestType === "edit" ? "Edit from client footage" : "New idea"}
+        </span>
+        {idea.fromClient && <span className="note">Brief from the client</span>}
+        <span className="brief-facts">
+          {[idea.aspect, idea.dueDate ? `Due ${fmtDay(idea.dueDate)}` : null].filter(Boolean).join(" · ")}
+        </span>
+      </div>
+      {b.rawLinks && b.rawLinks.length > 0 && (
+        <div className="brief-item">
+          <span className="label">Raw files and footage</span>
+          <div className="ref-list">
+            {b.rawLinks.map((u) => (
+              <div key={u} className="ref-row">
+                <Icon name="link" size={15} />
+                <a href={u} target="_blank" rel="noopener noreferrer">{u.replace(/^https?:\/\/(www\.)?/, "")}</a>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {rows
+        .filter(([, v]) => v)
+        .map(([label, value]) => (
+          <div key={label} className="brief-item">
+            <span className="label">{label}</span>
+            <div className="read-value pre-wrap">{value}</div>
+          </div>
+        ))}
+      {idea.notes && (
+        <div className="brief-item">
+          <span className="label">Anything else</span>
+          <div className="read-value pre-wrap">{idea.notes}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Client: the brief, read-only, without internal fields. */
 export function ClientBrief({ idea }: { idea: DetailIdea }) {
   const rows: [string, React.ReactNode][] = [

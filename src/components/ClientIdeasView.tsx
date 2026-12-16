@@ -5,23 +5,35 @@ import type { IdeaListItem } from "@/lib/ideas";
 import { FORMAT_LABEL, platformsText } from "@/lib/constants";
 import { fmtAge, fmtDay } from "@/lib/dates";
 import { PageHeader } from "./PageHeader";
+import { Icon } from "./Icon";
+import { useShell } from "./Shell";
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** A client login's view of Ideas: what MajorForm has shared, grouped by what needs their call. */
 export function ClientIdeasView({ clientId, clientName, ideas }: { clientId: string; clientName: string; ideas: IdeaListItem[] }) {
+  const { openCapture } = useShell();
   const groups = [
-    { label: "Waiting for your decision", items: ideas.filter((i) => !i.clientDecision) },
-    { label: "You asked for changes", items: ideas.filter((i) => i.clientDecision === "changes_requested") },
-    { label: "Approved", items: ideas.filter((i) => i.clientDecision === "approved") },
+    { label: "Your briefs", items: ideas.filter((i) => i.fromClient) },
+    { label: "Waiting for your decision", items: ideas.filter((i) => !i.fromClient && !i.clientDecision) },
+    { label: "You asked for changes", items: ideas.filter((i) => !i.fromClient && i.clientDecision === "changes_requested") },
+    { label: "Approved", items: ideas.filter((i) => !i.fromClient && i.clientDecision === "approved") },
   ].filter((g) => g.items.length);
 
   return (
     <>
-      <PageHeader title="Ideas" sub={`${clientName} · ideas MajorForm has shared with you`} />
+      <PageHeader
+        title="Ideas"
+        sub={`${clientName} · briefs you've sent and ideas MajorForm has shared`}
+        action={
+          <button type="button" className="btn btn-primary" onClick={openCapture}>
+            <Icon name="plus" size={15} /> Send a brief
+          </button>
+        }
+      />
       <div className="content content-narrow">
         {groups.length === 0 && (
-          <div className="card empty">Nothing to review yet. Ideas appear here when MajorForm shares them with you.</div>
+          <div className="card empty">Nothing here yet. Send a brief, or check back when MajorForm shares ideas with you.</div>
         )}
         {groups.map((g) => (
           <section key={g.label} className="stack" style={{ gap: 10 }}>
@@ -34,7 +46,9 @@ export function ClientIdeasView({ clientId, clientName, ideas }: { clientId: str
                   <div className="top">
                     <span className="pill pill-accent">{FORMAT_LABEL[i.format]}</span>
                     <span className="plat">{platformsText(i.platforms)}</span>
-                    {i.clientDecision === "approved" ? (
+                    {i.fromClient ? (
+                      <span className="pill pill-scheduled">{i.stage === "idea" ? "Brief sent" : i.stage === "posted" ? "Posted" : "In progress"}</span>
+                    ) : i.clientDecision === "approved" ? (
                       <span className="pill pill-live">Approved</span>
                     ) : i.clientDecision === "changes_requested" ? (
                       <span className="pill pill-paused">Changes requested</span>
@@ -46,7 +60,8 @@ export function ClientIdeasView({ clientId, clientName, ideas }: { clientId: str
                   {i.hook && <div className="meta" style={{ color: "var(--text)" }}>{i.hook}</div>}
                   <div className="meta">
                     {[
-                      `Shared ${fmtAge(i.createdAt)}`,
+                      i.fromClient ? `Sent ${fmtAge(i.createdAt)}` : `Shared ${fmtAge(i.createdAt)}`,
+                      i.dueDate ? `Due ${fmtDay(i.dueDate)}` : null,
                       i.shootDate ? `Shoot ${fmtDay(i.shootDate)}` : null,
                       i.comments ? plural(i.comments, "comment") : null,
                     ]

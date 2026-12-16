@@ -18,6 +18,7 @@ export function Sheet({
   footer,
   labelledBy,
   wide,
+  xl,
   center,
 }: {
   title: string;
@@ -26,6 +27,8 @@ export function Sheet({
   footer?: React.ReactNode;
   labelledBy?: string;
   wide?: boolean;
+  /** Extra wide drawer on desktop, for long forms like a brief. */
+  xl?: boolean;
   /** Centred popup on desktop (still a bottom sheet on phones). */
   center?: boolean;
 }) {
@@ -137,7 +140,7 @@ export function Sheet({
   return (
     <>
       <div className="sheet-backdrop" ref={backRef} onClick={() => requestClose()} />
-      <div className={`sheet${wide ? " wide" : ""}${center ? " center" : ""}`} role="dialog" aria-modal="true" aria-labelledby={id} ref={sheetRef}>
+      <div className={`sheet${wide ? " wide" : ""}${xl ? " xl" : ""}${center ? " center" : ""}`} role="dialog" aria-modal="true" aria-labelledby={id} ref={sheetRef}>
         <div className="sheet-grab" {...grabProps}>
           <div className="sheet-grip" />
           <div className="sheet-head">

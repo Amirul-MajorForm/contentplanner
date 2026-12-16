@@ -1889,3 +1889,58 @@ select.shots-input { cursor: pointer; }
 .content-shots { max-width: 1480px; width: 100%; }
 .shots-table { min-width: 1360px; }
 .shots-table .c-tick + .c-type, .shots-table th.c-tick + th.c-type { border-left: 1px solid var(--border-soft); }
+
+/* New idea / brief drawer */
+@media (min-width: 768px) { .sheet.xl { width: min(760px, 100vw - 48px); } }
+.brief-form { display: flex; flex-direction: column; gap: 14px; }
+.brief-types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.brief-types button {
+  display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 11px 13px; border-radius: 14px; cursor: pointer;
+  border: 1.5px solid var(--border); background: var(--surface); font: inherit; color: var(--text-primary);
+}
+.brief-types button span { font-size: 12.5px; color: var(--text-secondary); line-height: var(--lh-text); }
+.brief-types button[aria-checked="true"] { border-color: var(--accent); background: var(--accent-light); }
+.brief-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.brief-grid .field { margin: 0; min-width: 0; }
+.brief-grid .span-2 { grid-column: 1 / -1; }
+.brief-raw { padding: 12px; border-radius: 14px; background: var(--surface-alt); }
+.brief-raw .note { font-size: 12px; }
+.req { font-weight: 500; font-size: 11px; color: var(--accent); margin-left: 6px; text-transform: none; letter-spacing: 0; }
+@media (max-width: 640px) { .brief-grid, .brief-types { grid-template-columns: 1fr; } }
+
+/* Compact shotlist rows: one line each, text opens up while editing */
+.shots-table { font-size: 12.5px; }
+.shots-table th { padding: 7px 8px; }
+.shots-table td { padding: 2px 6px; vertical-align: middle; }
+.shots-table .c-n { padding-top: 2px; }
+.shots-input { padding: 3px 6px; }
+.shots-text, .shots-line {
+  display: block; width: 100%; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.5; text-align: left; font: inherit; color: var(--text-primary);
+}
+.shots-text { padding: 3px 0; }
+.shots-line { background: transparent; border: 1px solid transparent; border-radius: 7px; cursor: text; }
+.shots-line:hover { border-color: var(--border); }
+.shots-line.empty { color: var(--text-muted); }
+.shots-table textarea.shots-input { position: relative; z-index: 1; background: var(--surface); box-shadow: 0 6px 18px rgba(8, 13, 26, 0.12); }
+.shots-check { width: 16px; height: 16px; margin: 0; vertical-align: middle; }
+.shots-open { padding: 3px 4px; }
+.shots-ref { align-items: center; }
+.shots-actions .icon-btn { width: 24px; height: 24px; }
+.brief-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 0 6px; }
+.brief-facts { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.pre-wrap { white-space: pre-wrap; }
+/* Fixed column widths so single-line cells truncate instead of stretching the table */
+.shots-table { table-layout: fixed; min-width: 1500px; }
+.shots-table .c-n { width: 36px; }
+.shots-table .c-shot { width: 300px; min-width: 0; }
+.shots-table .c-tick { width: 76px; }
+.shots-table .c-type { width: 112px; }
+.shots-table .c-loc { width: 140px; }
+.shots-table .c-vo { width: 240px; min-width: 0; }
+.shots-table .c-ref { width: 170px; }
+.shots-table .c-com { width: 220px; min-width: 0; }
+.shots-table .c-act { width: 64px; }
+.shots-table td { overflow: hidden; }
+.shots-table td:has(textarea:focus) { overflow: visible; }
+.brief-details .brief-head { padding: 12px 16px 10px; border-bottom: 1px solid var(--border-soft); }

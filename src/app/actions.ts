@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { requireTeam } from "@/lib/auth";
+import { canSeeClient, requireTeam, requireUser } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
@@ -26,40 +26,88 @@ async function log(ideaId: string, userId: string, type: string, payload?: Prism
   await db.activity.create({ data: { ideaId, userId, type, payload } });
 }
 
+const Txt = (max: number) => z.string().trim().max(max).optional().default("");
 const CreateIdeaZ = z.object({
-  title: z.string().trim().min(1, "Give the idea a title").max(200),
+  title: z.string().trim().min(1, "Give it a title").max(200),
   clientId: z.string().min(1),
+  requestType: z.enum(["edit", "idea"]).default("idea"),
   format: FormatZ,
   platforms: z.array(PlatformZ).max(4),
-  refUrl: z.string().trim().max(2000).optional(),
-  notes: z.string().trim().max(5000).optional(),
+  aspect: z.enum(["9:16", "4:5", "1:1", "16:9", ""]).optional().default(""),
+  objective: Txt(2000),
+  keyMessage: Txt(1000),
+  cta: Txt(500),
+  postDate: z.string().max(10).optional().default(""),
+  dueDate: z.string().max(10).optional().default(""),
+  mustInclude: Txt(3000),
+  onScreenText: Txt(2000),
+  music: Txt(1000),
+  avoid: Txt(2000),
+  rawLinks: Txt(4000),
+  refUrl: Txt(4000),
+  notes: Txt(5000),
 });
 
+export type IdeaBrief = { objective?: string; mustInclude?: string; onScreenText?: string; music?: string; avoid?: string; rawLinks?: string[] };
+
+/** One link per line (or separated by spaces); returns the cleaned links, or the first bad one. */
+function parseLinks(raw: string): { links: string[]; bad?: string } {
+  const links: string[] = [];
+  for (const part of raw.split(/[\s,]+/).filter(Boolean)) {
+    const u = UrlZ.safeParse(part);
+    if (!u.success) return { links, bad: part };
+    links.push(u.data);
+  }
+  return { links: links.slice(0, 30) };
+}
+
+/** A new idea or brief. The team adds ideas; a client login sends briefs for its own brand. */
 export async function createIdea(input: z.input<typeof CreateIdeaZ>): Promise<ActionResult<{ id: string; clientId: string }>> {
-  const user = await requireTeam();
+  const user = await requireUser();
   const parsed = CreateIdeaZ.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form" };
-  const { title, clientId, format, platforms, refUrl, notes } = parsed.data;
+  const d = parsed.data;
+  if (!canSeeClient(user, d.clientId)) return { ok: false, error: "You don't have access to that brand." };
 
-  let url: string | undefined;
-  if (refUrl) {
-    const u = UrlZ.safeParse(refUrl);
-    if (!u.success) return { ok: false, error: "The reference link doesn't look like a URL" };
-    url = u.data;
-  }
+  const refs = parseLinks(d.refUrl);
+  if (refs.bad) return { ok: false, error: `"${refs.bad.slice(0, 60)}" doesn't look like a link` };
+  const raw = parseLinks(d.rawLinks);
+  if (raw.bad) return { ok: false, error: `"${raw.bad.slice(0, 60)}" doesn't look like a link` };
+
+  const brief: IdeaBrief = {};
+  if (d.objective) brief.objective = d.objective;
+  if (d.mustInclude) brief.mustInclude = d.mustInclude;
+  if (d.onScreenText) brief.onScreenText = d.onScreenText;
+  if (d.music) brief.music = d.music;
+  if (d.avoid) brief.avoid = d.avoid;
+  if (raw.links.length) brief.rawLinks = raw.links;
+  const fromClient = !user.isTeam;
 
   const idea = await db.idea.create({
     data: {
-      title, clientId, format, platforms,
-      notes: notes || null,
-      ownerId: user.id,
+      title: d.title,
+      clientId: d.clientId,
+      format: d.format,
+      platforms: d.platforms,
+      requestType: d.requestType,
+      aspect: d.aspect || null,
+      keyMessage: d.keyMessage || null,
+      cta: d.cta || null,
+      notes: d.notes || null,
+      postDate: d.postDate ? fromDateInput(d.postDate) : null,
+      dueDate: d.dueDate ? fromDateInput(d.dueDate) : null,
+      brief: Object.keys(brief).length ? (brief as Prisma.InputJsonValue) : undefined,
+      fromClient,
+      // A client's brief is theirs to see from the start.
+      sharedWithClient: fromClient,
+      ownerId: fromClient ? null : user.id,
       createdById: user.id,
-      refs: url ? { create: { url } } : undefined,
-      activities: { create: { userId: user.id, type: "idea.created" } },
+      refs: refs.links.length ? { create: refs.links.map((url) => ({ url })) } : undefined,
+      activities: { create: { userId: user.id, type: fromClient ? "idea.briefed" : "idea.created" } },
     },
     select: { id: true, clientId: true },
   });
-  revalidateIdea(clientId);
+  revalidateIdea(d.clientId);
   return { ok: true, data: idea };
 }
 

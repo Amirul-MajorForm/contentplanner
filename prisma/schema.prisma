@@ -131,6 +131,16 @@ model Idea {
   shootDate     DateTime?
   shootLocation String?
   postDate      DateTime?
+  /// Brief: "edit" (cut from footage the client sends) or "idea" (a new concept)
+  requestType   String?
+  /// Aspect ratio wanted, e.g. 9:16
+  aspect        String?
+  /// When the edit or content is due to the client
+  dueDate       DateTime?
+  /// IdeaBrief: { objective, mustInclude, onScreenText, music, avoid, rawLinks[] }
+  brief         Json?
+  /// Sent in by a client login as a brief
+  fromClient    Boolean    @default(false)
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 

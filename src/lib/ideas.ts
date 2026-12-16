@@ -22,6 +22,9 @@ export type IdeaListItem = {
   sharedWithClient: boolean;
   clientDecision: "approved" | "changes_requested" | null;
   hook: string | null;
+  fromClient: boolean;
+  requestType: string | null;
+  dueDate: string | null;
 };
 
 /** `forClient`: only ideas shared with the client, counting only comments they can see. */
@@ -32,6 +35,7 @@ export async function listIdeas(clientId: string, forClient = false): Promise<Id
     select: {
       id: true, title: true, format: true, platforms: true, stage: true, notes: true,
       createdAt: true, voteClosesAt: true, shootDate: true, postDate: true, sharedWithClient: true, clientDecision: true, hook: true,
+      fromClient: true, requestType: true, dueDate: true,
       owner: { select: { name: true } },
       votes: { select: { value: true } },
       _count: { select: { comments: forClient ? { where: { internal: false } } : true, refs: true } },
@@ -56,6 +60,9 @@ export async function listIdeas(clientId: string, forClient = false): Promise<Id
     sharedWithClient: r.sharedWithClient,
     clientDecision: r.clientDecision,
     hook: r.hook,
+    fromClient: r.fromClient,
+    requestType: r.requestType,
+    dueDate: r.dueDate?.toISOString() ?? null,
   }));
 }
 

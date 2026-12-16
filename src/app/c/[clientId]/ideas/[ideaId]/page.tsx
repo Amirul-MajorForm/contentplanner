@@ -1,3 +1,4 @@
+import type { IdeaBrief } from "@/app/actions";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getIdea, listTeam } from "@/lib/ideas";
@@ -46,6 +47,11 @@ export default async function IdeaPage({
     refs: idea.refs.map((r) => ({ id: r.id, url: r.url, label: r.label })),
     shotCount: idea._count.shots,
     shots: idea.shots,
+    requestType: idea.requestType,
+    aspect: idea.aspect,
+    dueDate: idea.dueDate?.toISOString() ?? null,
+    brief: idea.brief as IdeaBrief | null,
+    fromClient: idea.fromClient,
     premise: idea.premise,
     cutCount: edits.length,
     edits,

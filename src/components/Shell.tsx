@@ -291,7 +291,7 @@ export function Shell({
             </nav>
           )}
 
-          {capture && user.isTeam && <QuickCapture onClose={() => setCapture(false)} />}
+          {capture && <QuickCapture onClose={() => setCapture(false)} />}
           {addClient && <AddClientSheet onClose={() => setAddClient(false)} />}
           {profile && <ProfileSheet user={user} onClose={() => setProfile(false)} />}
         </div>

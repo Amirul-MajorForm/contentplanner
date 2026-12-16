@@ -299,6 +299,7 @@ function IdeaRow({ idea: i, clientId, alert }: { idea: IdeaListItem; clientId: s
 
   const meta = [i.ownerName ?? "No owner", fmtAge(i.createdAt)];
   if (i.postDate) meta.unshift(`Posts ${fmtDay(i.postDate)}`);
+  if (i.dueDate) meta.unshift(`Due ${fmtDay(i.dueDate)}`);
   if (votes) meta.push(plural(votes, "vote"));
   if (i.comments) meta.push(plural(i.comments, "comment"));
   if (!votes && !i.comments) meta.push(i.refs ? "Reference attached" : "No votes yet");
@@ -308,12 +309,13 @@ function IdeaRow({ idea: i, clientId, alert }: { idea: IdeaListItem; clientId: s
       <div className="top">
         <span className="pill pill-accent">{FORMAT_LABEL[i.format]}</span>
         <span className="plat">{platformsText(i.platforms)}</span>
+        {i.fromClient && <span className="pill pill-paused">{i.requestType === "edit" ? "Client edit brief" : "Client brief"}</span>}
         {tag}
       </div>
       <div className="title">{i.title}</div>
       <div className="meta">
         {meta.join(" · ")}
-        {i.sharedWithClient && <span className="shared-tag">{CLIENT_TAG[i.clientDecision ?? "shared"]}</span>}
+        {i.sharedWithClient && !i.fromClient && <span className="shared-tag">{CLIENT_TAG[i.clientDecision ?? "shared"]}</span>}
       </div>
     </Link>
   );

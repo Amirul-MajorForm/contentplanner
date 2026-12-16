@@ -184,27 +184,35 @@ function Cell({
 }) {
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
+  // Long text shows as one line; it opens up while you edit it.
+  const [open, setOpen] = useState(!!autoFocus);
   const ref = useRef<HTMLTextAreaElement>(null);
-  // Grow textareas to fit their text.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
-  }, [v]);
-  if (!edit) return <span className="shots-text">{value}</span>;
+  }, [v, open]);
+  if (!edit) return <span className="shots-text" title={value || undefined}>{value}</span>;
   const commit = () => {
+    setOpen(false);
     const next = v.trim();
     if (next === value.trim()) return;
     if (required && !next) return setV(value);
     onSave(next);
   };
+  if (multiline && !open)
+    return (
+      <button type="button" className={`shots-line${v ? "" : " empty"}`} aria-label={`${label}: ${v || "empty"}. Edit`} title={v || undefined} onClick={() => setOpen(true)} onFocus={() => setOpen(true)}>
+        {v || placeholder || ""}
+      </button>
+    );
   const common = {
     className: "shots-input",
     "aria-label": label,
     placeholder,
     value: v,
-    autoFocus,
+    autoFocus: autoFocus || (multiline && open),
     onBlur: commit,
   };
   return multiline ? (
