@@ -160,3 +160,32 @@ export async function pasteShots(
   const all = await db.shot.findMany({ where: { ideaId }, orderBy: { position: "asc" }, select: SELECT });
   return { ok: true, data: { shots: all, filled, added, skippedLinks } };
 }
+
+const IdsZ = z.array(z.string().min(1).max(40)).min(1).max(300);
+
+/** Delete several shots of one idea at once. */
+export async function deleteShots(ideaId: string, ids: string[]): Promise<ActionResult<{ deleted: number }>> {
+  await requireTeam();
+  const p = IdsZ.safeParse(ids);
+  if (!p.success) return { ok: false, error: "Pick the shots to delete" };
+  const idea = await db.idea.findUnique({ where: { id: ideaId }, select: { clientId: true } });
+  if (!idea) return { ok: false, error: "That idea is gone" };
+  const r = await db.shot.deleteMany({ where: { ideaId, id: { in: p.data } } });
+  revalidate(idea.clientId, ideaId);
+  return { ok: true, data: { deleted: r.count } };
+}
+
+/** Save a new order. `ids` must be every shot of the idea, in the order wanted. */
+export async function reorderShots(ideaId: string, ids: string[]): Promise<ActionResult> {
+  await requireTeam();
+  const p = IdsZ.safeParse(ids);
+  if (!p.success) return { ok: false, error: "Couldn't save the new order" };
+  const idea = await db.idea.findUnique({ where: { id: ideaId }, select: { clientId: true, shots: { select: { id: true } } } });
+  if (!idea) return { ok: false, error: "That idea is gone" };
+  const have = new Set(idea.shots.map((s) => s.id));
+  if (have.size !== p.data.length || new Set(p.data).size !== p.data.length || !p.data.every((id) => have.has(id)))
+    return { ok: false, error: "The shotlist changed in the meantime. Refresh and try again." };
+  await db.$transaction(p.data.map((id, i) => db.shot.update({ where: { id }, data: { position: (i + 1) * 1000 } })));
+  revalidate(idea.clientId, ideaId);
+  return { ok: true };
+}

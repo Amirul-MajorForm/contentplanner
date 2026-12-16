@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addShot, deleteShot, pasteShots, updateShot, type ShotPatch, type ShotRow } from "@/app/shot-actions";
+import { addShot, deleteShot, deleteShots, pasteShots, reorderShots, updateShot, type ShotPatch, type ShotRow } from "@/app/shot-actions";
 import { isMultiPaste, parsePaste, type PasteField } from "@/lib/shots";
 import { Icon } from "./Icon";
 import { useToast } from "./Toast";
@@ -53,6 +53,120 @@ export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: Sh
   };
 
   const count = (k: TickKey) => rows.filter((r) => r[k]).length;
+
+  // Wrap long text or keep one line per row; remembered per browser.
+  const [wrap, setWrap] = useState(false);
+  useEffect(() => {
+    try {
+      setWrap(localStorage.getItem("shots-wrap") === "1");
+    } catch {}
+  }, []);
+  const toggleWrap = () =>
+    setWrap((w) => {
+      try {
+        localStorage.setItem("shots-wrap", w ? "0" : "1");
+      } catch {}
+      return !w;
+    });
+
+  // Selecting rows for a bulk delete. Shift-click selects a range.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const lastPicked = useRef<number | null>(null);
+  const picked = rows.filter((r) => selected.has(r.id));
+  const allPicked = rows.length > 0 && picked.length === rows.length;
+  const pick = (i: number, on: boolean, shift: boolean) => {
+    const last = lastPicked.current;
+    const [a, b] = shift && last != null ? [Math.min(last, i), Math.max(last, i)] : [i, i];
+    setSelected((cur) => {
+      const next = new Set(cur);
+      for (let k = a; k <= b; k++) on ? next.add(rows[k].id) : next.delete(rows[k].id);
+      return next;
+    });
+    lastPicked.current = i;
+  };
+  const removePicked = async () => {
+    const ids = picked.map((r) => r.id);
+    if (!ids.length || !confirm(`Delete ${ids.length} shot${ids.length === 1 ? "" : "s"}? This can't be undone.`)) return;
+    const before = rows;
+    setRows((rs) => rs.filter((r) => !selected.has(r.id)));
+    setSelected(new Set());
+    const res = await deleteShots(ideaId, ids);
+    if (!res.ok) {
+      setRows(before);
+      return toast(res.error, "error");
+    }
+    toast(`Deleted ${res.data!.deleted} shot${res.data!.deleted === 1 ? "" : "s"}`);
+    router.refresh();
+  };
+
+  // Reordering: drag the handle, or focus it and use the arrow keys.
+  const tbody = useRef<HTMLTableSectionElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{ id: string; to: number } | null>(null);
+  const focusGrip = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusGrip.current) return;
+    document.querySelector<HTMLButtonElement>(`[data-grip="${focusGrip.current}"]`)?.focus();
+    focusGrip.current = null;
+  }, [rows]);
+  /** Moves row `from` so it lands before what is now row `to` (0..length). */
+  const moveTo = (from: number, to: number) => {
+    if (to < 0 || to > rows.length || to === from || to === from + 1) return;
+    const before = rows;
+    const next = [...rows];
+    const [r] = next.splice(from, 1);
+    next.splice(to > from ? to - 1 : to, 0, r);
+    focusGrip.current = r.id;
+    setRows(next);
+    reorderShots(ideaId, next.map((x) => x.id)).then((res) => {
+      if (!res.ok) {
+        setRows(before);
+        toast(res.error, "error");
+      } else router.refresh();
+    });
+  };
+  const startDrag = (e: React.PointerEvent<HTMLButtonElement>, from: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const id = rows[from].id;
+    const y0 = e.clientY;
+    let moved = false;
+    let to = from;
+    const onMove = (ev: PointerEvent) => {
+      if (!moved && Math.abs(ev.clientY - y0) < 4) return;
+      moved = true;
+      const trs = Array.from(tbody.current?.rows ?? []);
+      to = trs.length;
+      for (let k = 0; k < trs.length; k++) {
+        const b = trs[k].getBoundingClientRect();
+        if (ev.clientY < b.top + b.height / 2) {
+          to = k;
+          break;
+        }
+      }
+      const sc = scroller.current;
+      if (sc) {
+        const b = sc.getBoundingClientRect();
+        if (ev.clientY < b.top + 48) sc.scrollTop -= 14;
+        else if (ev.clientY > b.bottom - 32) sc.scrollTop += 14;
+      }
+      setDrag({ id, to });
+    };
+    const end = (commit: boolean) => () => {
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", cancel);
+      setDrag(null);
+      if (commit && moved) moveTo(from, to);
+    };
+    const up = end(true);
+    const cancel = end(false);
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", cancel);
+  };
   const [pasting, startPaste] = useTransition();
   const [panel, setPanel] = useState(false);
 
@@ -97,26 +211,58 @@ export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: Sh
             </span>
           ))}
         </div>
+        <div className="shots-top-acts">
+          <button type="button" className="btn" aria-pressed={wrap} onClick={toggleWrap} title={wrap ? "Show one line per row" : "Show all the text"}>
+            <Icon name="text" size={14} /> {wrap ? "Wrapped" : "Wrap text"}
+          </button>
         {canEdit && (
-          <div className="shots-top-acts">
+          <>
             <button type="button" className="btn" aria-expanded={panel} disabled={pasting} onClick={() => setPanel((x) => !x)}>
-              <Icon name="text" size={14} /> {pasting ? "Pasting…" : "Paste script"}
+              <Icon name="copy" size={14} /> {pasting ? "Pasting…" : "Paste script"}
             </button>
             <button type="button" className="btn" disabled={adding} onClick={() => add()}>
               <Icon name="plus" size={14} /> Add shot
             </button>
-          </div>
+          </>
         )}
+        </div>
       </div>
+      {canEdit && picked.length > 0 && (
+        <div className="shots-selbar" role="region" aria-label="Selected shots">
+          <span>
+            <b>{picked.length}</b> selected
+          </span>
+          <button type="button" className="btn btn-danger" onClick={removePicked}>
+            <Icon name="trash" size={14} /> Delete
+          </button>
+          <button type="button" className="btn-link" onClick={() => setSelected(new Set())}>
+            Clear
+          </button>
+        </div>
+      )}
       {canEdit && panel && <PastePanel rows={rows} pending={pasting} onCancel={() => setPanel(false)} onPaste={paste} />}
 
       {rows.length === 0 ? (
         <p className="note">No shots yet.{canEdit ? " Add the first one." : ""}</p>
       ) : (
-        <div className="shots-scroll" tabIndex={0} aria-label="Shotlist">
+        <div ref={scroller} className={`shots-scroll${wrap ? " wrap" : ""}${drag ? " dragging" : ""}`} tabIndex={0} aria-label="Shotlist">
           <table className="shots-table">
             <thead>
               <tr>
+                {canEdit && (
+                  <th className="c-sel">
+                    <input
+                      type="checkbox"
+                      className="shots-check sel"
+                      aria-label="Select all shots"
+                      checked={allPicked}
+                      ref={(el) => {
+                        if (el) el.indeterminate = picked.length > 0 && !allPicked;
+                      }}
+                      onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())}
+                    />
+                  </th>
+                )}
                 <th className="c-n">#</th>
                 <th className="c-shot">Shot</th>
                 {TICKS.map(([k, label]) => (
@@ -130,10 +276,58 @@ export function ShotList({ ideaId, shots, canEdit }: { ideaId: string; shots: Sh
                 {canEdit && <th className="c-act"><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={tbody}>
               {rows.map((r, i) => (
-                <tr key={r.id} className={r.done && r.voDone && r.editDone ? "complete" : ""}>
-                  <td className="c-n">{i + 1}</td>
+                <tr
+                  key={r.id}
+                  className={[
+                    r.done && r.voDone && r.editDone ? "complete" : "",
+                    selected.has(r.id) ? "picked" : "",
+                    drag?.id === r.id ? "drag-src" : "",
+                    drag && drag.to === i && drag.id !== r.id && rows[i - 1]?.id !== drag.id ? "drop-before" : "",
+                    drag && i === rows.length - 1 && drag.to === rows.length && drag.id !== r.id ? "drop-after" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
+                  {canEdit && (
+                    <td className="c-sel">
+                      <input
+                        type="checkbox"
+                        className="shots-check sel"
+                        aria-label={`Select shot ${i + 1}`}
+                        checked={selected.has(r.id)}
+                        onClick={(e) => pick(i, e.currentTarget.checked, e.shiftKey)}
+                        onChange={() => {}}
+                      />
+                    </td>
+                  )}
+                  <td className="c-n">
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        className="shots-grip"
+                        data-grip={r.id}
+                        aria-label={`Shot ${i + 1}. Drag to move, or use the up and down arrow keys`}
+                        title="Drag to move"
+                        onPointerDown={(e) => startDrag(e, i)}
+                        onKeyDown={(e) => {
+                          if (e.key === "ArrowUp") {
+                            e.preventDefault();
+                            moveTo(i, i - 1);
+                          } else if (e.key === "ArrowDown") {
+                            e.preventDefault();
+                            moveTo(i, i + 2);
+                          }
+                        }}
+                      >
+                        <span className="num">{i + 1}</span>
+                        <Icon name="grip" size={14} />
+                      </button>
+                    ) : (
+                      i + 1
+                    )}
+                  </td>
                   <td className="c-shot">
                     <Cell value={r.title} edit={canEdit} multiline label={`Shot ${i + 1} description`} autoFocus={focusId.current === r.id} required onSave={(v) => save(r.id, { title: v })} onPasteMany={onPaste(i, "title")} />
                   </td>
