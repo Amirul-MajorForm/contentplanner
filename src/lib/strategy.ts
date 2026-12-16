@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma, type Evidence, type Strategy } from "@prisma/client";
+import { brandContext } from "./brand";
 import { db } from "./db";
 import {
   approvedPillars,
@@ -21,6 +22,7 @@ export async function getStrategy(clientId: string) {
     include: {
       evidence: { orderBy: { code: "asc" } },
       socials: { orderBy: { createdAt: "asc" }, select: SOCIAL_SELECT },
+      client: { select: { brandKit: { select: { colors: true, fonts: true, voice: true, imagery: true, notes: true } } } },
     },
   });
 }
@@ -45,7 +47,7 @@ export const answeredCount = (a: Answers) => QUESTIONS.filter((q) => a[q.id]?.te
 /** Plain-text brief of everything known and approved, for the model. */
 export function buildContext(
   clientName: string,
-  s: Strategy & { evidence: Evidence[]; socials?: SocialRow[] },
+  s: Strategy & { evidence: Evidence[]; socials?: SocialRow[]; client?: { brandKit: Parameters<typeof brandContext>[0] } },
   upTo: "discovery" | "audience" | "positioning" | "pillars",
 ) {
   const out: string[] = [`Client: ${clientName}`];
@@ -93,6 +95,9 @@ export function buildContext(
         out.push("Opportunity areas:\n" + d.opportunities.map((o) => `- [${o.priority}] ${o.area}: ${o.why} Proof: ${o.proof} Formats: ${o.formats}`).join("\n"));
     }
   }
+
+  const brand = brandContext(s.client?.brandKit);
+  if (brand) out.push(brand);
 
   if (upTo === "discovery") return out.join("\n");
 

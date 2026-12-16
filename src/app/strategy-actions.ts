@@ -466,12 +466,15 @@ export async function approveSection(clientId: string, section: string, choice?:
       label = `Positioning approved: ${pos.alternatives[pick].name}`;
     } else {
       if (!s.pillars || !s.positioningApprovedAt) return { ok: false, error: "Nothing to approve yet" };
-      const left = pendingReview(s.pillars as Pillars);
-      if (left.pillars || left.franchises)
-        return { ok: false, error: "Keep or drop every pillar and series idea first" };
+      const pl = s.pillars as Pillars;
+      const left = pendingReview(pl);
       if (!left.kept) return { ok: false, error: "Keep at least one pillar" };
-      data = { pillarsApprovedAt: now };
-      label = `Pillars approved (${left.kept} kept)`;
+      // Only kept items matter: anything still undecided is dropped on approval.
+      const settle = <T extends { status?: "keep" | "drop" | null }>(x: T): T => (x.status ? x : { ...x, status: "drop" });
+      const settled: Pillars = { ...pl, pillars: pl.pillars.map(settle), franchises: pl.franchises.map(settle) };
+      data = { pillarsApprovedAt: now, pillars: json(settled) };
+      const auto = left.pillars + left.franchises;
+      label = `Pillars approved (${left.kept} kept${auto ? `, ${auto} undecided dropped` : ""})`;
     }
     const version = s.version + 1;
     const updated = await db.strategy.update({ where: { id: s.id }, data: { ...data, version }, include: { evidence: true } });
@@ -807,5 +810,58 @@ export async function deleteSocialAnalysis(clientId: string, id: string): Promis
     await db.socialAnalysis.deleteMany({ where: { id, strategyId: s.id } });
     revalidate(clientId);
     return { ok: true };
+  });
+}
+
+// ==========================================================================
+// Critic for ideas on the Ideas tab (same criteria and gates as premises)
+// ==========================================================================
+
+export async function critiqueIdea(ideaId: string): Promise<ActionResult<{ score: number }>> {
+  return run(async () => {
+    await requireTeam();
+    const idea = await db.idea.findUnique({
+      where: { id: ideaId },
+      include: { shots: { orderBy: { position: "asc" }, select: { title: true, shotType: true, notes: true } }, refs: { select: { label: true, url: true } } },
+    });
+    if (!idea) return { ok: false, error: "That idea no longer exists" };
+    const { clientName, s } = await load(idea.clientId);
+    const brief = (idea.brief ?? {}) as Record<string, unknown>;
+    const briefLines = ["objective", "mustInclude", "onScreenText", "music", "avoid"]
+      .map((k) => (typeof brief[k] === "string" && (brief[k] as string).trim() ? `${k}: ${(brief[k] as string).trim()}` : null))
+      .filter(Boolean);
+    const text = [
+      `Title: ${idea.title}`,
+      `Format: ${idea.format} · Platforms: ${idea.platforms.join(", ") || "not set"}`,
+      idea.hook ? `Hook: ${idea.hook}` : "Hook: not written yet",
+      idea.keyMessage ? `Key message: ${idea.keyMessage}` : null,
+      idea.cta ? `CTA: ${idea.cta}` : null,
+      idea.notes ? `Notes: ${idea.notes}` : null,
+      briefLines.length ? `Brief:\n${briefLines.join("\n")}` : null,
+      idea.refs.length ? `References: ${idea.refs.map((r) => r.label || r.url).join("; ")}` : null,
+      idea.shots.length
+        ? `Shotlist:\n${idea.shots.map((x, i) => `${i + 1}. ${x.title}${x.shotType ? ` (${x.shotType})` : ""}${x.notes ? `, VO: ${x.notes}` : ""}`).join("\n")}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const out = await generate({
+      fun: s.funLevel,
+      module: `Module: Independent creative critic. Judge the idea against the creative tone set below: an idea that is duller than that tone is weaker, not safer. You did not write this idea and you are not anchored by its author. It may be a rough team idea rather than a full premise, so judge what is there and treat missing parts as weaknesses with concrete fixes. Score each criterion 1 to 5 (1 poor, 3 adequate, 5 exceptional) with rationale and a specific improvement:\n${CRITERIA.map((c, i) => `${i + 1}. ${c}`).join("\n")}\nThen check the mandatory gates, which supersede scores: ${GATES.join(", ")}. Mark unknowns as pending rather than passed. Question unsupported assumptions, detect interchangeable ideas, consider second-order consequences and name the weakest beat. Check the copy against the writing rules and the brand kit. You may recommend rejection. Verdict thresholds: 40-50 ready for human review, 30-39 refine, below 30 rework; a failed gate is never ready.`,
+      context: buildContext(clientName, s, "pillars"),
+      task: `Critique this content idea:\n\n${text}`,
+      schema: CritiqueZ,
+      effort: "high",
+    });
+    const scores = CRITERIA.map((c, i) => {
+      const m = out.scores.find((x) => x.criterion.toLowerCase().startsWith(c.toLowerCase().slice(0, 8))) ?? out.scores[i];
+      return { criterion: c, score: Math.min(5, Math.max(1, m?.score ?? 1)), rationale: m?.rationale ?? "", improvement: m?.improvement ?? "" };
+    });
+    const total = scores.reduce((a, b) => a + b.score, 0);
+    const critique: Critique = { ...out, scores, total };
+    await db.idea.update({ where: { id: ideaId }, data: { critique: json(critique), critiqueScore: total, critiquedAt: new Date() } });
+    revalidatePath(`/c/${idea.clientId}`);
+    revalidatePath(`/c/${idea.clientId}/ideas/${ideaId}`);
+    return { ok: true, data: { score: total } };
   });
 }

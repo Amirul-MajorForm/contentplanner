@@ -114,6 +114,7 @@ model Client {
   edits    Edit[]
   carousels Carousel[]
   documents Document[]
+  brandKit  BrandKit?
   users    User[]    @relation("ClientUsers")
 }
 
@@ -144,6 +145,10 @@ model Idea {
   brief         Json?
   /// Sent in by a client login as a brief
   fromClient    Boolean    @default(false)
+  /// Independent critic review of this idea (same 10 criteria and gates as premises)
+  critique      Json?
+  critiqueScore Int?
+  critiquedAt   DateTime?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
@@ -603,4 +608,39 @@ model DocumentComment {
   user     User     @relation("DocumentCommenter", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([documentId, createdAt])
+}
+
+/// One per client: logos, colours, fonts, voice and imagery. Fed to Claude as brand context.
+model BrandKit {
+  id        String   @id @default(cuid())
+  clientId  String   @unique
+  /// [{ name, hex, role }]
+  colors    Json     @default("[]")
+  /// [{ name, role, url, note }]
+  fonts     Json     @default("[]")
+  /// { tone, weSay, weAvoid, sample }
+  voice     Json     @default("{}")
+  imagery   String?
+  guideUrl  String?
+  notes     String?
+  updatedAt DateTime @updatedAt
+  updatedById String?
+
+  client Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  logos  BrandLogo[]
+}
+
+model BrandLogo {
+  id         String   @id @default(cuid())
+  kitId      String
+  key        String
+  name       String
+  /// Preview background: light or dark
+  bg         String   @default("light")
+  width      Int?
+  height     Int?
+  uploaded   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  kit BrandKit @relation(fields: [kitId], references: [id], onDelete: Cascade)
 }

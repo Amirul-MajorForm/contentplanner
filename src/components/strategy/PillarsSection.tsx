@@ -175,11 +175,8 @@ function ReviewBar({ clientId, pl, aiOn, regen }: { clientId: string; pl: Pillar
   const approve = useRun();
   const [notes, setNotes] = useState("");
   const toDecide = left.pillars + left.franchises;
-  const blocker = toDecide
-    ? `${[left.pillars && `${left.pillars} pillar${left.pillars === 1 ? "" : "s"}`, left.franchises && `${left.franchises} series idea${left.franchises === 1 ? "" : "s"}`].filter(Boolean).join(" and ")} still to decide`
-    : !left.kept
-      ? "Keep at least one pillar"
-      : null;
+  const undecided = [left.pillars && `${left.pillars} undecided pillar${left.pillars === 1 ? "" : "s"}`, left.franchises && `${left.franchises} undecided series idea${left.franchises === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+  const blocker = !left.kept ? "Keep at least one pillar" : null;
   const someKept = left.kept > 0 || pl.franchises.some((x) => x.status === "keep");
 
   return (
@@ -200,7 +197,11 @@ function ReviewBar({ clientId, pl, aiOn, regen }: { clientId: string; pl: Pillar
           {approve.pending ? "Approving…" : `Approve ${left.kept || ""} kept pillar${left.kept === 1 ? "" : "s"}`.replace("  ", " ")}
         </button>
       </div>
-      {blocker && <p className="note pl-blocker">{blocker}. Dropped items won&apos;t carry into premises.</p>}
+      {blocker ? (
+        <p className="note pl-blocker">{blocker}. Dropped items won&apos;t carry into premises.</p>
+      ) : toDecide ? (
+        <p className="note pl-blocker">Approving drops the {undecided}. Only what you kept carries into premises.</p>
+      ) : null}
       {regen.pending ? (
         <Thinking label={someKept ? "Reworking everything you haven't kept" : "Architecting pillars"} />
       ) : (

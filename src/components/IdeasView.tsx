@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { Greeting } from "./Greeting";
 import { useShell } from "./Shell";
 import type { IdeaListItem } from "@/lib/ideas";
+import { premiseBand } from "@/lib/mcif";
 import { DASH, FORMATS, FORMAT_LABEL, STAGES, platformsText } from "@/lib/constants";
 import { daysFromToday, fmtAge, fmtDay, monthName } from "@/lib/dates";
 
@@ -310,6 +311,11 @@ function IdeaRow({ idea: i, clientId, alert }: { idea: IdeaListItem; clientId: s
         <span className="pill pill-accent">{FORMAT_LABEL[i.format]}</span>
         <span className="plat">{platformsText(i.platforms)}</span>
         {i.fromClient && <span className="pill pill-paused">{i.requestType === "edit" ? "Client edit brief" : "Client brief"}</span>}
+        {i.critiqueScore != null && (
+          <span className={`score ${premiseBand(i.critiqueScore)}`} title="Critic score">
+            {i.critiqueScore}/50
+          </span>
+        )}
         {tag}
       </div>
       <div className="title">{i.title}</div>

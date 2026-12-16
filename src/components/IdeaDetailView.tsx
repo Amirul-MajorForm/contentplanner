@@ -12,6 +12,8 @@ import { useShell } from "./Shell";
 import { useToast } from "./Toast";
 import { EditCards, type EditCardData } from "./edits/EditsView";
 import { UploadSheet } from "./edits/UploadSheet";
+import { IdeaCritic } from "./IdeaCritic";
+import type { Critique } from "@/lib/mcif";
 import { BriefDetails, ClientBrief, DecisionCard, IdeaComments, ShareCard, type IdeaComment } from "./IdeaCollab";
 import {
   DASH,
@@ -56,6 +58,10 @@ export type DetailIdea = {
   brief: IdeaBrief | null;
   fromClient: boolean;
   premise: { id: string; score: number | null } | null;
+  /** Team only: the critic's last review of this idea */
+  critique: Critique | null;
+  critiquedAt: string | null;
+  aiOn: boolean;
   sharedWithClient: boolean;
   clientDecision: "approved" | "changes_requested" | null;
   clientDecidedAt: string | null;
@@ -186,6 +192,7 @@ export function IdeaDetailView({
           <div id="panel-brief" role="tabpanel" style={{ display: "contents" }}>
             <BriefDetails idea={idea} />
             {!idea.fromClient && <ShareCard idea={idea} />}
+            <IdeaCritic ideaId={idea.id} critique={idea.critique} at={idea.critiquedAt} aiOn={idea.aiOn} />
             {idea.premise && (
               <div className="banner info">
                 From the strategy premise board{idea.premise.score != null ? ` · critic ${idea.premise.score}/50` : ""}

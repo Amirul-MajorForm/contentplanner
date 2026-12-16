@@ -1,3 +1,5 @@
+import { aiEnabled } from "@/lib/ai";
+import type { Critique } from "@/lib/mcif";
 import type { IdeaBrief } from "@/app/actions";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
@@ -53,6 +55,9 @@ export default async function IdeaPage({
     brief: idea.brief as IdeaBrief | null,
     fromClient: idea.fromClient,
     premise: idea.premise,
+    critique: user.isTeam ? (idea.critique as Critique | null) : null,
+    critiquedAt: user.isTeam ? (idea.critiquedAt?.toISOString() ?? null) : null,
+    aiOn: aiEnabled(),
     cutCount: edits.length,
     edits,
     storageOn: storageMode() !== "off",
