@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { setClientColor } from "@/app/client-actions";
+import { setClientColor, setClientEditOnly } from "@/app/client-actions";
 import { CLIENT_COLORS, isHex } from "@/lib/constants";
 import { deleteLogo, finishLogoUpload, saveBrandKit, startLogoUpload, updateLogo } from "@/app/brand-actions";
 import { COLOR_ROLES, FONT_ROLES, emptyVoice, type BrandColor, type BrandFont, type BrandVoice } from "@/lib/brand";
@@ -27,7 +27,19 @@ export type KitData = {
 
 const ACCEPT = "image/png,image/svg+xml,image/jpeg,image/webp";
 
-export function BrandKitView({ clientId, clientName, kit, appColor }: { clientId: string; clientName: string; kit: KitData; appColor?: string | null }) {
+export function BrandKitView({
+  clientId,
+  clientName,
+  kit,
+  appColor,
+  editOnly,
+}: {
+  clientId: string;
+  clientName: string;
+  kit: KitData;
+  appColor?: string | null;
+  editOnly?: boolean;
+}) {
   const empty = !kit.logos.length && !kit.colors.length && !kit.fonts.length && !kit.voice.tone && !kit.voice.weAvoid;
   return (
     <>
@@ -48,6 +60,7 @@ export function BrandKitView({ clientId, clientName, kit, appColor }: { clientId
             Fill this in once and everyone works from the same kit. The voice and colours also go to Claude, so strategy, ideas and carousels come out on brand.
           </p>
         )}
+        {editOnly !== undefined && <Workflow clientId={clientId} clientName={clientName} editOnly={editOnly} />}
         {appColor !== undefined && <AppColor clientId={clientId} color={appColor} />}
         <Logos clientId={clientId} logos={kit.logos} />
         <Colors clientId={clientId} colors={kit.colors} />
@@ -580,6 +593,44 @@ function Imagery({ clientId, kit }: { clientId: string; kit: KitData }) {
         </div>
       )}
     </Section>
+  );
+}
+
+// --------------------------------------------------------------------------
+// How we work with this client (team only): full service or edit only
+// --------------------------------------------------------------------------
+
+const WORKFLOWS = [
+  { edit: false, title: "Full service", desc: "We plan the strategy, come up with ideas, shoot and edit." },
+  { edit: true, title: "Edit only", desc: "They shoot and send the footage, we edit. Hides Strategy and Shoots, and their briefs go straight to confirmed." },
+] as const;
+
+function Workflow({ clientId, clientName, editOnly }: { clientId: string; clientName: string; editOnly: boolean }) {
+  const { pending, run } = useRun();
+  return (
+    <section className="card brand-sec" aria-busy={pending}>
+      <div className="brand-sec-head">
+        <div>
+          <h2>How we work with {clientName}</h2>
+          <p className="note">Sets which tabs show for everyone on this client. Only the team sees this setting.</p>
+        </div>
+      </div>
+      <div className="brief-types" role="radiogroup" aria-label="How we work with this client">
+        {WORKFLOWS.map((w) => (
+          <button
+            key={w.title}
+            type="button"
+            role="radio"
+            aria-checked={editOnly === w.edit}
+            disabled={pending}
+            onClick={() => editOnly !== w.edit && run(() => setClientEditOnly(clientId, w.edit), undefined, `${clientName} is now ${w.title.toLowerCase()}`)}
+          >
+            <strong>{w.title}</strong>
+            <span>{w.desc}</span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 

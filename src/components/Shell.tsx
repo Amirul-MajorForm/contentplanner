@@ -13,7 +13,7 @@ import { signOutAction } from "@/app/auth-actions";
 import { Avatar } from "./Avatar";
 import { ProfileSheet } from "./ProfileSheet";
 
-export type ShellClient = { id: string; name: string; accent: Accent; color: string | null };
+export type ShellClient = { id: string; name: string; accent: Accent; color: string | null; editOnly?: boolean };
 export type ShellUser = {
   id: string;
   name: string;
@@ -138,7 +138,7 @@ export function Shell({
   const onDetail = pathname.includes("/ideas/") || /\/edits\/[^/]+/.test(pathname) || /\/carousels\/[^/]+/.test(pathname);
 
   // Client logins get their review tabs only.
-  const nav = user.isTeam
+  const allNav = user.isTeam
     ? [
         { id: "strategy", label: "Strategy", icon: "compass", href: `${base}/strategy` },
         { id: "ideas", label: "Ideas", icon: "bulb", href: base },
@@ -159,7 +159,7 @@ export function Shell({
         { id: "documents", label: "Documents", icon: "file", href: `${base}/documents` },
         { id: "feed", label: "Feed preview", icon: "grid", href: `${base}/feed` },
       ];
-  const bottom = user.isTeam
+  const allBottom = user.isTeam
     ? [
         { id: "strategy", label: "Strategy", icon: "compass", href: `${base}/strategy` },
         { id: "ideas", label: "Ideas", icon: "bulb", href: base },
@@ -174,6 +174,15 @@ export function Shell({
         { id: "edits", label: "Edits", icon: "video", href: `${base}/edits` },
         { id: "feed", label: "Feed", icon: "grid", href: `${base}/feed` },
       ];
+
+  // Edit-only clients shoot their own footage and bring their own ideas, so
+  // Strategy and Shoots don't apply. Documents (where raw files live) takes the
+  // free slot in the phone bar.
+  const skip = client.editOnly ? new Set(["strategy", "shoots"]) : null;
+  const nav = skip ? allNav.filter((n) => !skip.has(n.id)) : allNav;
+  const bottom = skip
+    ? [...allBottom.filter((n) => !skip.has(n.id)), { id: "documents", label: "Files", icon: "file", href: `${base}/documents` }]
+    : allBottom;
 
   return (
     <Ctx.Provider

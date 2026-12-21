@@ -8,7 +8,8 @@ import { PageHeader } from "./PageHeader";
 import { useRun } from "./strategy/common";
 
 const CATEGORIES = [
-  { id: "raw", label: "Raw files", hint: "Footage, photos and audio to edit" },
+  { id: "raw", label: "Raw files", hint: "Footage and photos to edit" },
+  { id: "audio", label: "Audio", hint: "Voiceovers, music, sound effects" },
   { id: "fonts", label: "Fonts", hint: "Font files or download links" },
   { id: "brand", label: "Brand", hint: "Logos, guidelines, colour palettes" },
   { id: "assets", label: "Assets", hint: "Product shots, graphics, music" },

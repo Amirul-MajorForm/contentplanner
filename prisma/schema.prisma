@@ -106,6 +106,9 @@ model Client {
   /// ContentLab highlight colour for this client (hex). Null means the default ink.
   color     String?
   archived  Boolean  @default(false)
+  /// Edit-only client: they shoot and send footage, we edit. Hides Strategy and
+  /// Shoots, and their briefs go straight to confirmed.
+  editOnly  Boolean  @default(false)
   /// Handles shown on the feed preview, without the @.
   igHandle     String?
   tiktokHandle String?
@@ -607,7 +610,7 @@ model Document {
   clientId    String
   title       String
   url         String
-  /// raw | fonts | brand | assets | other
+  /// raw | audio | fonts | brand | assets | other
   category    String   @default("other")
   note        String?
   createdById String?

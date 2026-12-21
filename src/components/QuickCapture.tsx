@@ -42,8 +42,9 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const [type, setType] = useState<RequestType>(isClient ? "edit" : "idea");
+  const [type, setType] = useState<RequestType>(isClient || client.editOnly ? "edit" : "idea");
   const [clientId, setClientId] = useState(client.id);
+  const target = clients.find((c) => c.id === clientId) ?? client;
   const [format, setFormat] = useState<Format>("reel");
   const [platforms, setPlatforms] = useState<Platform[]>(["ig", "tiktok"]);
   const [aspect, setAspect] = useState<string>("9:16");
@@ -82,7 +83,6 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
       try {
         localStorage.setItem(PREF_KEY, JSON.stringify({ format, platforms, aspect }));
       } catch {}
-      const target = clients.find((c) => c.id === clientId);
       toast(isClient ? "Brief sent to MajorForm" : `Idea added to ${target?.name ?? "the board"}`);
       onClose();
       if (isClient) router.push(`/c/${clientId}/ideas/${res.data!.id}`);
@@ -116,7 +116,7 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
             </button>
             <button type="button" role="radio" aria-checked={!isEdit} onClick={() => setType("idea")}>
               <strong>A new idea</strong>
-              <span>A concept for us to develop, shoot and edit</span>
+              <span>{target.editOnly ? "A concept for us to develop and cut from your footage" : "A concept for us to develop, shoot and edit"}</span>
             </button>
           </div>
         </div>
@@ -143,7 +143,10 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
               <label className="label" htmlFor="cap-client">
                 Client
               </label>
-              <select id="cap-client" className="select" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+              <select id="cap-client" className="select" value={clientId} onChange={(e) => {
+                  setClientId(e.target.value);
+                  if (clients.find((c) => c.id === e.target.value)?.editOnly) setType("edit");
+                }}>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}

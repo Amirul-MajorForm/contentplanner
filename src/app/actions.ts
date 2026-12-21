@@ -82,6 +82,8 @@ export async function createIdea(input: z.input<typeof CreateIdeaZ>): Promise<Ac
   if (d.avoid) brief.avoid = d.avoid;
   if (raw.links.length) brief.rawLinks = raw.links;
   const fromClient = !user.isTeam;
+  // An edit-only client's brief is already decided: it goes straight into the edit queue.
+  const editOnly = fromClient && (await db.client.findUnique({ where: { id: d.clientId }, select: { editOnly: true } }))?.editOnly;
 
   const idea = await db.idea.create({
     data: {
@@ -98,6 +100,7 @@ export async function createIdea(input: z.input<typeof CreateIdeaZ>): Promise<Ac
       dueDate: d.dueDate ? fromDateInput(d.dueDate) : null,
       brief: Object.keys(brief).length ? (brief as Prisma.InputJsonValue) : undefined,
       fromClient,
+      ...(editOnly ? { stage: "confirmed" as const } : {}),
       // A client's brief is theirs to see from the start.
       sharedWithClient: fromClient,
       ownerId: fromClient ? null : user.id,

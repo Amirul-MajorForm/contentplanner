@@ -13,7 +13,7 @@ export default async function BrandPage({ params }: { params: Promise<{ clientId
   if (!canSeeClient(user, clientId)) notFound();
   const client = await db.client.findUnique({
     where: { id: clientId },
-    select: { name: true, color: true, brandKit: { include: { logos: { where: { uploaded: true }, orderBy: { createdAt: "asc" } } } } },
+    select: { name: true, color: true, editOnly: true, brandKit: { include: { logos: { where: { uploaded: true }, orderBy: { createdAt: "asc" } } } } },
   });
   if (!client) notFound();
   const k = client.brandKit;
@@ -24,6 +24,7 @@ export default async function BrandPage({ params }: { params: Promise<{ clientId
       clientId={clientId}
       clientName={client.name}
       appColor={user.isTeam ? client.color : undefined}
+      editOnly={user.isTeam ? client.editOnly : undefined}
       kit={{
         colors: (k?.colors ?? []) as BrandColor[],
         fonts: (k?.fonts ?? []) as BrandFont[],

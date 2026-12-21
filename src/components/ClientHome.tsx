@@ -35,7 +35,8 @@ export function ClientHome({
   briefs: BriefItem[];
   shoots: ShootItem[];
 }) {
-  const { openCapture } = useShell();
+  const { openCapture, client } = useShell();
+  const editOnly = !!client.editOnly;
   const base = `/c/${clientId}`;
   const pending = ideas.length + edits.length;
   const summary =
@@ -64,10 +65,17 @@ export function ClientHome({
           <b>{ideas.length}</b>
           <span>Ideas for your action</span>
         </Link>
-        <Link href={`${base}/shoots`} className="home-stat">
-          <b>{shoots.length}</b>
-          <span>Upcoming shoots</span>
-        </Link>
+        {editOnly ? (
+          <Link href={base} className="home-stat">
+            <b>{briefs.length}</b>
+            <span>Briefs in progress</span>
+          </Link>
+        ) : (
+          <Link href={`${base}/shoots`} className="home-stat">
+            <b>{shoots.length}</b>
+            <span>Upcoming shoots</span>
+          </Link>
+        )}
       </div>
 
       {edits.length > 0 && (
@@ -135,7 +143,7 @@ export function ClientHome({
 
       {(shoots.length > 0 || briefs.length > 0) && (
         <div className="home-grid">
-          {shoots.length > 0 && (
+          {!editOnly && shoots.length > 0 && (
             <section className="home-sec">
               <h2>Coming up</h2>
               <div className="home-list">

@@ -7,7 +7,7 @@ import { canSeeClient, requireUser } from "@/lib/auth";
 import type { ActionResult } from "./actions";
 
 const NO_ACCESS = { ok: false as const, error: "You don't have access to that." };
-const CATEGORIES = ["raw", "fonts", "brand", "assets", "other"] as const;
+const CATEGORIES = ["raw", "audio", "fonts", "brand", "assets", "other"] as const;
 const revalidate = (clientId: string) => revalidatePath(`/c/${clientId}/documents`);
 
 const DocZ = z.object({

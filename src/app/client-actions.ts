@@ -31,6 +31,13 @@ export async function createClient(rawName: string): Promise<ActionResult<{ id: 
 }
 
 /** The highlight colour that tells this client apart in ContentLab. Team only. */
+export async function setClientEditOnly(clientId: string, editOnly: boolean): Promise<ActionResult> {
+  await requireTeam();
+  await db.client.update({ where: { id: clientId }, data: { editOnly } });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 export async function setClientColor(clientId: string, hex: string): Promise<ActionResult> {
   await requireTeam();
   if (!isHex(hex)) return { ok: false, error: "Pick a colour" };
