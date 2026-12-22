@@ -6,6 +6,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { canSeeClient, requireTeam, requireUser } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
+import { parseBriefShots } from "@/lib/shots";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -42,9 +43,9 @@ const CreateIdeaZ = z.object({
   mustInclude: Txt(3000),
   onScreenText: Txt(2000),
   music: Txt(1000),
-  avoid: Txt(2000),
   rawLinks: Txt(4000),
   refUrl: Txt(4000),
+  shotList: Txt(20000),
   notes: Txt(5000),
 });
 
@@ -79,9 +80,22 @@ export async function createIdea(input: z.input<typeof CreateIdeaZ>): Promise<Ac
   if (d.mustInclude) brief.mustInclude = d.mustInclude;
   if (d.onScreenText) brief.onScreenText = d.onScreenText;
   if (d.music) brief.music = d.music;
-  if (d.avoid) brief.avoid = d.avoid;
   if (raw.links.length) brief.rawLinks = raw.links;
   const fromClient = !user.isTeam;
+  // An optional shot list typed or pasted into the brief. Clients fill the shot, VO,
+  // reference and comments columns only, the same as on the shotlist itself.
+  const shotRows = parseBriefShots(d.shotList).slice(0, 200).map((r, i) => {
+    const ref = r.refUrl?.trim();
+    return {
+      position: (i + 1) * 1000,
+      title: (r.title?.trim() || `Shot ${i + 1}`).slice(0, 500),
+      notes: r.notes?.trim().slice(0, 2000) || null,
+      comments: r.comments?.trim().slice(0, 2000) || null,
+      refUrl: ref && /^https?:\/\/\S+$/i.test(ref) ? ref.slice(0, 1000) : null,
+      ...(fromClient ? {} : { shotType: r.shotType?.trim().slice(0, 60) || null, location: r.location?.trim().slice(0, 200) || null }),
+      createdById: user.id,
+    };
+  });
   // An edit-only client's brief is already decided: it goes straight into the edit queue.
   const editOnly = fromClient && (await db.client.findUnique({ where: { id: d.clientId }, select: { editOnly: true } }))?.editOnly;
 
@@ -106,6 +120,7 @@ export async function createIdea(input: z.input<typeof CreateIdeaZ>): Promise<Ac
       ownerId: fromClient ? null : user.id,
       createdById: user.id,
       refs: refs.links.length ? { create: refs.links.map((url) => ({ url })) } : undefined,
+      shots: shotRows.length ? { create: shotRows } : undefined,
       activities: { create: { userId: user.id, type: fromClient ? "idea.briefed" : "idea.created" } },
     },
     select: { id: true, clientId: true },

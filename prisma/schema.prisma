@@ -241,6 +241,8 @@ model Shot {
   voDone        Boolean   @default(false)
   editDone      Boolean   @default(false)
   frameioLinkId String?
+  /// Who added the row. Clients may delete only the rows they added.
+  createdById   String?
 
   idea        Idea         @relation(fields: [ideaId], references: [id], onDelete: Cascade)
   doneBy      User?        @relation(fields: [doneById], references: [id], onDelete: SetNull)

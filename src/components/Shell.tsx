@@ -157,7 +157,6 @@ export function Shell({
         { id: "edits", label: "Edits & Approvals", icon: "video", href: `${base}/edits` },
         { id: "brand", label: "Brand kit", icon: "palette", href: `${base}/brand` },
         { id: "documents", label: "Documents", icon: "file", href: `${base}/documents` },
-        { id: "feed", label: "Feed preview", icon: "grid", href: `${base}/feed` },
       ];
   const allBottom = user.isTeam
     ? [
@@ -172,7 +171,7 @@ export function Shell({
         { id: "ideas", label: "Ideas", icon: "bulb", href: base },
         { id: "shoots", label: "Shoots", icon: "camera", href: `${base}/shoots` },
         { id: "edits", label: "Edits", icon: "video", href: `${base}/edits` },
-        { id: "feed", label: "Feed", icon: "grid", href: `${base}/feed` },
+        { id: "documents", label: "Files", icon: "file", href: `${base}/documents` },
       ];
 
   // Edit-only clients shoot their own footage and bring their own ideas, so
@@ -181,7 +180,10 @@ export function Shell({
   const skip = client.editOnly ? new Set(["strategy", "shoots"]) : null;
   const nav = skip ? allNav.filter((n) => !skip.has(n.id)) : allNav;
   const bottom = skip
-    ? [...allBottom.filter((n) => !skip.has(n.id)), { id: "documents", label: "Files", icon: "file", href: `${base}/documents` }]
+    ? [
+        ...allBottom.filter((n) => !skip.has(n.id)),
+        ...(allBottom.some((n) => n.id === "documents") ? [] : [{ id: "documents", label: "Files", icon: "file", href: `${base}/documents` }]),
+      ]
     : allBottom;
 
   return (

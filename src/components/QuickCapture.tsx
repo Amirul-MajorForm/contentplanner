@@ -8,6 +8,7 @@ import { useShell } from "./Shell";
 import { useToast } from "./Toast";
 import { FORMATS, PLATFORMS } from "@/lib/constants";
 import { createIdea } from "@/app/actions";
+import { parseBriefShots } from "@/lib/shots";
 
 const PREF_KEY = "capture-prefs";
 const ASPECTS = ["9:16", "4:5", "1:1", "16:9"] as const;
@@ -23,8 +24,8 @@ const blank = {
   mustInclude: "",
   onScreenText: "",
   music: "",
-  avoid: "",
   rawLinks: "",
+  shotList: "",
   refUrl: "",
   notes: "",
 };
@@ -61,6 +62,11 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
     } catch {}
   }, []);
 
+  const isEdit = type === "edit";
+  // An edit always needs footage; so does an idea for an edit-only client, who shoots their own.
+  const needsFootage = isEdit || !!target.editOnly;
+  const shotCount = f.shotList.trim() ? parseBriefShots(f.shotList).length : 0;
+
   const togglePlatform = (p: Platform) => setPlatforms((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
 
   const submit = (e?: React.FormEvent) => {
@@ -69,13 +75,15 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
       setError(type === "edit" ? "Give the edit a name" : "Give the idea a title");
       return;
     }
-    if (isClient && type === "edit" && !f.rawLinks.trim()) {
+    if (isClient && needsFootage && !f.rawLinks.trim()) {
       setError("Add a link to the raw files so we can start the edit");
       return;
     }
     setError(null);
     start(async () => {
-      const res = await createIdea({ ...f, clientId, requestType: type, format, platforms, aspect: aspect as (typeof ASPECTS)[number] });
+      // Fields hidden in the shorter edit brief aren't sent, even if typed before switching.
+      const fields = type === "edit" ? { ...f, objective: "", keyMessage: "", cta: "" } : f;
+      const res = await createIdea({ ...fields, clientId, requestType: type, format, platforms, aspect: aspect as (typeof ASPECTS)[number] });
       if (!res.ok) {
         setError(res.error);
         return;
@@ -90,8 +98,6 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
       else router.refresh();
     });
   };
-
-  const isEdit = type === "edit";
 
   return (
     <Sheet
@@ -111,12 +117,18 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
           </span>
           <div className="brief-types" role="radiogroup" aria-labelledby="cap-type">
             <button type="button" role="radio" aria-checked={isEdit} onClick={() => setType("edit")}>
-              <strong>An edit from our footage</strong>
-              <span>You send raw files and videos, we cut them together</span>
+              <strong>Edit only</strong>
+              <span>{isClient ? "You send the footage and the idea, we cut it together" : "They send the footage and the idea, we cut it together"}</span>
             </button>
             <button type="button" role="radio" aria-checked={!isEdit} onClick={() => setType("idea")}>
-              <strong>A new idea</strong>
-              <span>{target.editOnly ? "A concept for us to develop and cut from your footage" : "A concept for us to develop, shoot and edit"}</span>
+              <strong>Edit + Idea</strong>
+              <span>
+                {target.editOnly
+                  ? isClient
+                    ? "You send the footage, we come up with the idea and cut it"
+                    : "They send the footage, we come up with the idea and cut it"
+                  : "We come up with the idea, shoot and edit"}
+              </span>
             </button>
           </div>
         </div>
@@ -143,10 +155,15 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
               <label className="label" htmlFor="cap-client">
                 Client
               </label>
-              <select id="cap-client" className="select" value={clientId} onChange={(e) => {
+              <select
+                id="cap-client"
+                className="select"
+                value={clientId}
+                onChange={(e) => {
                   setClientId(e.target.value);
                   if (clients.find((c) => c.id === e.target.value)?.editOnly) setType("edit");
-                }}>
+                }}
+              >
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -156,7 +173,7 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
             </div>
           )}
 
-          {isEdit && (
+          {needsFootage && (
             <div className="field span-2 brief-raw">
               <label className="label" htmlFor="cap-raw">
                 Raw files and footage {isClient && <span className="req">required</span>}
@@ -173,67 +190,75 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
             </div>
           )}
 
-          <div className="field">
-            <label className="label" htmlFor="cap-obj">
-              Objective
-            </label>
-            <textarea id="cap-obj" className="textarea" rows={2} placeholder="What should this achieve? e.g. drive hamper pre-orders" value={f.objective} onChange={set("objective")} />
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="cap-msg">
-              Key message
-            </label>
-            <textarea id="cap-msg" className="textarea" rows={2} placeholder="The one thing viewers should remember" value={f.keyMessage} onChange={set("keyMessage")} />
-          </div>
+          {!isEdit && (
+            <>
+              <div className="field">
+                <label className="label" htmlFor="cap-obj">
+                  Objective
+                </label>
+                <textarea id="cap-obj" className="textarea" rows={2} placeholder="What should this achieve? e.g. drive hamper pre-orders" value={f.objective} onChange={set("objective")} />
+              </div>
+              <div className="field">
+                <label className="label" htmlFor="cap-msg">
+                  Key message
+                </label>
+                <textarea id="cap-msg" className="textarea" rows={2} placeholder="The one thing viewers should remember" value={f.keyMessage} onChange={set("keyMessage")} />
+              </div>
+            </>
+          )}
 
-          <div className="field">
-            <span className="label" id="cap-format">
-              Format
-            </span>
-            <div className="chips wrap" role="group" aria-labelledby="cap-format">
-              {FORMATS.map((x) => (
-                <button key={x.id} type="button" className="chip" aria-pressed={format === x.id} onClick={() => setFormat(x.id)}>
-                  {x.label}
-                </button>
-              ))}
+          <div className="span-2 brief-specs">
+            <div className="field">
+              <span className="label" id="cap-format">
+                Format
+              </span>
+              <div className="chips wrap" role="group" aria-labelledby="cap-format">
+                {FORMATS.map((x) => (
+                  <button key={x.id} type="button" className="chip" aria-pressed={format === x.id} onClick={() => setFormat(x.id)}>
+                    {x.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="field">
-            <span className="label" id="cap-aspect">
-              Size
-            </span>
-            <div className="chips wrap" role="group" aria-labelledby="cap-aspect">
-              {ASPECTS.map((a) => (
-                <button key={a} type="button" className="chip" aria-pressed={aspect === a} onClick={() => setAspect(aspect === a ? "" : a)}>
-                  {a}
-                </button>
-              ))}
+            <div className="field">
+              <span className="label" id="cap-aspect">
+                Size
+              </span>
+              <div className="chips wrap" role="group" aria-labelledby="cap-aspect">
+                {ASPECTS.map((a) => (
+                  <button key={a} type="button" className="chip" aria-pressed={aspect === a} onClick={() => setAspect(aspect === a ? "" : a)}>
+                    {a}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="field span-2">
-            <span className="label" id="cap-platforms">
-              Platforms
-            </span>
-            <div className="chips wrap" role="group" aria-labelledby="cap-platforms">
-              {PLATFORMS.map((p) => (
-                <button key={p.id} type="button" className="chip" aria-pressed={platforms.includes(p.id)} onClick={() => togglePlatform(p.id)}>
-                  {p.label}
-                </button>
-              ))}
+            <div className="field">
+              <span className="label" id="cap-platforms">
+                Platforms
+              </span>
+              <div className="chips wrap" role="group" aria-labelledby="cap-platforms">
+                {PLATFORMS.map((p) => (
+                  <button key={p.id} type="button" className="chip" aria-pressed={platforms.includes(p.id)} title={p.label} onClick={() => togglePlatform(p.id)}>
+                    {p.id === "yt_shorts" ? "YT Shorts" : p.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
           <div className="field">
             <label className="label" htmlFor="cap-post">
-              Target post date
+              Target date
             </label>
             <input id="cap-post" className="input" type="date" value={f.postDate} onChange={set("postDate")} />
+            <span className="note">When it should go live</span>
           </div>
           <div className="field">
             <label className="label" htmlFor="cap-due">
-              {isEdit ? "Need the edit by" : "Deadline"}
+              Edit deadline
             </label>
             <input id="cap-due" className="input" type="date" value={f.dueDate} onChange={set("dueDate")} />
+            <span className="note">When you need the edit back</span>
           </div>
 
           <div className="field">
@@ -246,33 +271,51 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
             <label className="label" htmlFor="cap-text">
               On-screen text
             </label>
-            <textarea id="cap-text" className="textarea" rows={3} placeholder="Titles, prices, promo codes, captions to show" value={f.onScreenText} onChange={set("onScreenText")} />
+            <textarea
+              id="cap-text"
+              className="textarea"
+              rows={3}
+              placeholder={isEdit ? "Titles, prices, promo codes, the call to action" : "Titles, prices, promo codes, captions to show"}
+              value={f.onScreenText}
+              onChange={set("onScreenText")}
+            />
           </div>
 
-          <div className="field">
-            <label className="label" htmlFor="cap-cta">
-              Call to action
-            </label>
-            <input id="cap-cta" className="input" placeholder="e.g. Order by 20 Dec at littlefarms.com" value={f.cta} onChange={set("cta")} />
-          </div>
-          <div className="field">
+          {!isEdit && (
+            <div className="field">
+              <label className="label" htmlFor="cap-cta">
+                Call to action
+              </label>
+              <input id="cap-cta" className="input" placeholder="e.g. Order by 20 Dec at littlefarms.com" value={f.cta} onChange={set("cta")} />
+            </div>
+          )}
+          <div className={`field${isEdit ? " span-2" : ""}`}>
             <label className="label" htmlFor="cap-music">
               Music and tone
             </label>
             <input id="cap-music" className="input" placeholder="A song, a vibe, or a link to a reference" value={f.music} onChange={set("music")} />
           </div>
 
-          <div className="field">
+          <div className="field span-2">
             <label className="label" htmlFor="cap-ref">
               Reference links
             </label>
             <textarea id="cap-ref" className="textarea" rows={2} placeholder="TikToks, Reels or anything you like, one per line" value={f.refUrl} onChange={set("refUrl")} />
           </div>
-          <div className="field">
-            <label className="label" htmlFor="cap-avoid">
-              Anything to avoid
+
+          <div className="field span-2">
+            <label className="label" htmlFor="cap-shots">
+              Shot list <span className="note">optional</span>
             </label>
-            <textarea id="cap-avoid" className="textarea" rows={2} placeholder="Claims, words, competitors, shots we can't use" value={f.avoid} onChange={set("avoid")} />
+            <textarea
+              id="cap-shots"
+              className="textarea"
+              rows={3}
+              placeholder={"Particular shots in order, one per line. Or paste from a spreadsheet: shot, then VO, in columns."}
+              value={f.shotList}
+              onChange={set("shotList")}
+            />
+            {shotCount > 0 && <span className="note">{shotCount === 1 ? "1 shot" : `${shotCount} shots`} will go on the shotlist. You can change them after sending.</span>}
           </div>
 
           <div className="field span-2">

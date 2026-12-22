@@ -144,6 +144,8 @@ export function IdeaDetailView({
                 >
                   {STAGE_LABEL[idea.stage]} <Icon name="down" size={12} />
                 </button>
+              ) : idea.fromClient ? (
+                <span className="pill pill-paused">{idea.stage === "posted" ? "Posted" : idea.stage === "confirmed" ? "Brief received" : "Brief sent"}</span>
               ) : idea.clientDecision === "approved" ? (
                 <span className="pill pill-live">Approved</span>
               ) : idea.clientDecision === "changes_requested" ? (
@@ -362,14 +364,14 @@ export function IdeaDetailView({
           </div>
         )}
 
-        {tab === "shots" && (idea.shots.length > 0 || (isTeam && (idea.stage === "confirmed" || idea.stage === "posted"))) && (
+        {tab === "shots" && (idea.shots.length > 0 || !isTeam || idea.stage === "confirmed" || idea.stage === "posted") && (
           <div id="panel-shots" role="tabpanel" className="card card-pad">
-            <ShotList ideaId={idea.id} shots={idea.shots} canEdit={isTeam} clientEdit={!isTeam} history={idea.shotHistory} />
+            <ShotList ideaId={idea.id} shots={idea.shots} canEdit={isTeam} clientEdit={!isTeam} userId={viewer.id} history={idea.shotHistory} />
           </div>
         )}
-        {tab === "shots" && idea.shots.length === 0 && !(isTeam && (idea.stage === "confirmed" || idea.stage === "posted")) && (
+        {tab === "shots" && idea.shots.length === 0 && isTeam && idea.stage !== "confirmed" && idea.stage !== "posted" && (
           <div id="panel-shots" role="tabpanel" className="card empty">
-            {!isTeam ? "No shotlist yet. MajorForm will add one before the shoot." : "Confirm this idea to start a shotlist."}
+            Confirm this idea to start a shotlist.
           </div>
         )}
 

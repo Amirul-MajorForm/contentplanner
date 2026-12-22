@@ -2155,3 +2155,11 @@ select.shots-input { cursor: pointer; }
 .note.err {
   color: var(--error-panel-text);
 }
+
+/* Format, size and platforms side by side in the brief; they wrap on narrow screens. */
+.brief-specs { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 12px 20px; align-items: start; }
+.brief-specs .field { margin: 0; min-width: 0; }
+.brief-specs .chips { gap: 6px; }
+.brief-specs .chip { padding-inline: 11px; }
+@media (max-width: 760px) { .brief-specs { grid-template-columns: 1fr; } }
+.brief-grid .field .label .note { font-weight: 400; margin-left: 4px; }

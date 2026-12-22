@@ -17,12 +17,17 @@ const TICKS: [TickKey, string][] = [
   ["editDone", "Edit done"],
 ];
 
-/** The shotlist as a production tracker: team edits every cell, clients see progress read-only. */
+/**
+ * The shotlist as a production tracker. The team edits every cell; a client can add
+ * shots, paste a script, fill the shot, VO, reference and comments columns, and
+ * delete the rows they added.
+ */
 export function ShotList({
   ideaId,
   shots,
   canEdit,
   clientEdit = false,
+  userId,
   history = {},
 }: {
   ideaId: string;
@@ -31,10 +36,15 @@ export function ShotList({
   canEdit: boolean;
   /** Client: the shot, VO, reference and comments columns only */
   clientEdit?: boolean;
+  /** The viewer, so a client can delete the rows they added */
+  userId?: string;
   /** Team only: cell history by shot id, newest first */
   history?: Record<string, ShotChangeItem[]>;
 }) {
   const textEdit = canEdit || clientEdit;
+  /** Add rows and paste: the team, and clients on ideas shared with them */
+  const canAdd = textEdit;
+  const canDelete = (r: ShotRow) => canEdit || (clientEdit && !!userId && r.createdById === userId);
   /** Wraps a tracked cell so the team can hover it for its change history. */
   const tracked = (r: ShotRow, field: TrackedField, cell: React.ReactNode) => {
     const h = (history[r.id] ?? []).filter((c) => c.field === field);
@@ -224,7 +234,7 @@ export function ShotList({
     });
   };
   const onPaste = (i: number, field: PasteField) => (text: string) => {
-    if (!canEdit) return false;
+    if (!canAdd) return false;
     if (!isMultiPaste(text)) return false;
     paste(i, field, text);
     return true;
@@ -244,7 +254,7 @@ export function ShotList({
           <button type="button" className="btn" aria-pressed={wrap} onClick={toggleWrap} title={wrap ? "Show one line per row" : "Show all the text"}>
             <Icon name="text" size={14} /> {wrap ? "Wrapped" : "Wrap text"}
           </button>
-        {canEdit && (
+        {canAdd && (
           <>
             <button type="button" className="btn" aria-expanded={panel} disabled={pasting} onClick={() => setPanel((x) => !x)}>
               <Icon name="copy" size={14} /> {pasting ? "Pasting…" : "Paste script"}
@@ -269,10 +279,12 @@ export function ShotList({
           </button>
         </div>
       )}
-      {canEdit && panel && <PastePanel rows={rows} pending={pasting} onCancel={() => setPanel(false)} onPaste={paste} />}
+      {canAdd && panel && <PastePanel rows={rows} pending={pasting} onCancel={() => setPanel(false)} onPaste={paste} />}
 
       {rows.length === 0 ? (
-        <p className="note">No shots yet.{canEdit ? " Add the first one." : ""}</p>
+        <p className="note">
+          No shots yet.{canEdit ? " Add the first one." : canAdd ? " If you have particular shots in mind, add them or paste a list." : ""}
+        </p>
       ) : (
         <div ref={scroller} className={`shots-scroll${wrap ? " wrap" : ""}${drag ? " dragging" : ""}`} tabIndex={0} aria-label="Shotlist">
           <table className="shots-table">
@@ -302,7 +314,7 @@ export function ShotList({
                 <th className="c-vo">VO</th>
                 <th className="c-ref">Reference / Drive</th>
                 <th className="c-com">Comments</th>
-                {canEdit && <th className="c-act"><span className="sr-only">Actions</span></th>}
+                {canAdd && <th className="c-act"><span className="sr-only">Actions</span></th>}
               </tr>
             </thead>
             <tbody ref={tbody}>
@@ -403,15 +415,17 @@ export function ShotList({
                   <td className="c-com">
                     {tracked(r, "comments", <Cell value={r.comments ?? ""} edit={textEdit} multiline label={`Shot ${i + 1} comments`} placeholder={canEdit ? "Notes for the crew" : "Add a note"} onSave={(v) => save(r.id, { comments: v })} onPasteMany={onPaste(i, "comments")} />)}
                   </td>
-                  {canEdit && (
+                  {canAdd && (
                     <td className="c-act">
                       <div className="shots-actions">
                         <button type="button" className="icon-btn" title="Add a shot below" aria-label={`Add a shot below shot ${i + 1}`} disabled={adding} onClick={() => add(r.id)}>
                           <Icon name="plus" size={14} />
                         </button>
-                        <button type="button" className="icon-btn" title="Delete shot" aria-label={`Delete shot ${i + 1}`} onClick={() => remove(r)}>
-                          <Icon name="trash" size={14} />
-                        </button>
+                        {canDelete(r) && (
+                          <button type="button" className="icon-btn" title="Delete shot" aria-label={`Delete shot ${i + 1}`} onClick={() => remove(r)}>
+                            <Icon name="trash" size={14} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   )}

@@ -38,5 +38,26 @@ export function parsePaste(text: string, startField: PasteField): PasteRow[] {
   return parts.map(stripMarker).filter(Boolean).map((v) => ({ [startField]: v }));
 }
 
+/**
+ * A shot list typed or pasted into a brief. One shot per line (or paragraph); a
+ * spreadsheet paste reads its columns as shot, VO, reference, comments, the order a
+ * client would naturally write them.
+ */
+export function parseBriefShots(text: string): PasteRow[] {
+  const t = text.replace(/\r\n?/g, "\n").trim();
+  if (!t.includes("\t")) return parsePaste(t, "title");
+  const cols = ["title", "notes", "refUrl", "comments"] as const;
+  return t
+    .split("\n")
+    .filter((l) => l.trim())
+    .map((l) => {
+      const row: PasteRow = {};
+      l.split("\t").forEach((cell, j) => {
+        if (cols[j]) row[cols[j]] = unquote(cell.trim()).trim();
+      });
+      return row;
+    });
+}
+
 /** True when a paste should spread over several rows rather than go into one cell. */
 export const isMultiPaste = (text: string) => parsePaste(text, "title").length > 1 || text.includes("\t");
