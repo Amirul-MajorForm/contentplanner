@@ -35,7 +35,7 @@ export function ClientHome({
   briefs: BriefItem[];
   shoots: ShootItem[];
 }) {
-  const { openCapture, client } = useShell();
+  const { openCapture, openDrawer, client } = useShell();
   const editOnly = !!client.editOnly;
   const base = `/c/${clientId}`;
   const pending = ideas.length + edits.length;
@@ -47,16 +47,19 @@ export function ClientHome({
   return (
     <div className="content content-narrow home">
       <header className="home-hero">
+        <button type="button" className="icon-btn alt only-mobile home-menu" onClick={openDrawer} aria-label="Open menu">
+          <Icon name="menu" size={20} />
+        </button>
         <div>
           <h1>Hi {firstName}!</h1>
           <p>{summary}</p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={openCapture}>
+        <button type="button" className="btn btn-primary" data-tour="brief" onClick={openCapture}>
           <Icon name="plus" size={15} /> Send a brief
         </button>
       </header>
 
-      <div className="home-stats">
+      <div className="home-stats" data-tour="stats">
         <Link href={`${base}/edits`} className={`home-stat${edits.length ? " due" : ""}`}>
           <b>{edits.length}</b>
           <span>Edits to review</span>

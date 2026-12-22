@@ -28,7 +28,7 @@ export default async function ClientLayout({
       initialRail={rail}
       client={slim(client)}
       clients={user.isTeam ? clients.map(slim) : [slim(client)]}
-      user={{ id: user.id, name: user.name, email: user.email, avatarColor: user.avatarColor, avatarIcon: user.avatarIcon, isTeam: user.isTeam, isAdmin: user.isAdmin }}
+      user={{ id: user.id, name: user.name, email: user.email, avatarColor: user.avatarColor, avatarIcon: user.avatarIcon, isTeam: user.isTeam, isAdmin: user.isAdmin, tourSeen: user.tourSeen }}
     >
       {children}
     </Shell>

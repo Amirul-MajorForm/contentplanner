@@ -12,6 +12,8 @@ import { AddClientSheet } from "./AddClientSheet";
 import { signOutAction } from "@/app/auth-actions";
 import { Avatar } from "./Avatar";
 import { ProfileSheet } from "./ProfileSheet";
+import { ClientTour } from "./ClientTour";
+import { finishTour } from "@/app/profile-actions";
 
 export type ShellClient = { id: string; name: string; accent: Accent; color: string | null; editOnly?: boolean };
 export type ShellUser = {
@@ -22,6 +24,7 @@ export type ShellUser = {
   avatarIcon: string | null;
   isTeam: boolean;
   isAdmin: boolean;
+  tourSeen?: boolean;
 };
 
 type ShellCtx = {
@@ -30,6 +33,7 @@ type ShellCtx = {
   user: ShellUser;
   openDrawer: () => void;
   openCapture: () => void;
+  startTour: () => void;
 };
 const Ctx = createContext<ShellCtx | null>(null);
 const ADD_CLIENT = "__add_client__";
@@ -77,6 +81,15 @@ export function Shell({
   const [capture, setCapture] = useState(false);
   const [profile, setProfile] = useState(false);
   const [addClient, setAddClient] = useState(false);
+  const [tour, setTour] = useState(false);
+  const [tourSeen, setTourSeen] = useState(!!user.tourSeen);
+  const closeTour = useCallback(() => {
+    setTour(false);
+    if (!tourSeen) {
+      setTourSeen(true);
+      void finishTour().catch(() => {});
+    }
+  }, [tourSeen]);
   const { theme, toggle } = useTheme();
   const [rail, setRail] = useState(initialRail);
   const toggleRail = useCallback(() => {
@@ -135,6 +148,17 @@ export function Shell({
       : pathname.startsWith(`${base}/people`)
         ? "people"
         : "ideas";
+  const startTour = () => {
+    setDrawer(false);
+    if (section !== "home") router.push(`${base}/home`);
+    setTour(true);
+  };
+  // A client's first visit to Home opens the welcome tour.
+  useEffect(() => {
+    if (user.isTeam || tourSeen || section !== "home") return;
+    const t = setTimeout(() => setTour(true), 450);
+    return () => clearTimeout(t);
+  }, [user.isTeam, tourSeen, section]);
   const onDetail = pathname.includes("/ideas/") || /\/edits\/[^/]+/.test(pathname) || /\/carousels\/[^/]+/.test(pathname);
 
   // Client logins get their review tabs only.
@@ -188,7 +212,7 @@ export function Shell({
 
   return (
     <Ctx.Provider
-      value={{ client, clients, user, openDrawer: () => setDrawer(true), openCapture: () => setCapture(true) }}
+      value={{ client, clients, user, openDrawer: () => setDrawer(true), openCapture: () => setCapture(true), startTour }}
     >
       <ToastProvider>
         {isHex(client.color) && client.color.toUpperCase() !== "#18181B" && (
@@ -258,7 +282,7 @@ export function Shell({
             <nav className="sb-group sb-nav" aria-label="Sections">
               {nav.map((n) =>
                 n.href ? (
-                  <Link key={n.id} href={n.href} className="nav-item" aria-current={section === n.id ? "page" : undefined} data-tip={rail ? n.label : undefined}>
+                  <Link key={n.id} href={n.href} className="nav-item" data-tour={n.id} aria-current={section === n.id ? "page" : undefined} data-tip={rail ? n.label : undefined}>
                     <Icon name={n.icon} />
                     <span className="sb-text">{n.label}</span>
                   </Link>
@@ -278,6 +302,17 @@ export function Shell({
                   <Icon name="users" />
                   <span className="sb-text">People</span>
                 </Link>
+              )}
+              {!user.isTeam && (
+                <button
+                  type="button"
+                  className="nav-item"
+                  data-tip={rail ? "Take the tour" : undefined}
+                  onClick={startTour}
+                >
+                  <Icon name="compass" />
+                  <span className="sb-text">Take the tour</span>
+                </button>
               )}
               <button type="button" className="nav-item" onClick={toggle} data-tip={rail ? (theme === "dark" ? "Light mode" : "Dark mode") : undefined}>
                 <Icon name={theme === "dark" ? "sun" : "moon"} />
@@ -311,7 +346,7 @@ export function Shell({
           {!onDetail && (
             <nav className="bottom-nav" aria-label="Sections">
               {bottom.map((b) => (
-                <Link key={b.id} href={b.href} aria-current={section === b.id ? "page" : undefined}>
+                <Link key={b.id} href={b.href} data-tour={b.id} aria-current={section === b.id ? "page" : undefined}>
                   <Icon name={b.icon} size={22} />
                   {b.label}
                 </Link>
@@ -321,6 +356,7 @@ export function Shell({
 
           {capture && <QuickCapture onClose={() => setCapture(false)} />}
           {addClient && <AddClientSheet onClose={() => setAddClient(false)} />}
+          {tour && <ClientTour firstName={user.name.trim().split(/\s+/)[0] || client.name} onClose={closeTour} />}
           {profile && <ProfileSheet user={user} onClose={() => setProfile(false)} />}
         </div>
       </ToastProvider>

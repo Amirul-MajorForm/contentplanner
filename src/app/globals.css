@@ -2163,3 +2163,48 @@ select.shots-input { cursor: pointer; }
 .brief-specs .chip { padding-inline: 11px; }
 @media (max-width: 760px) { .brief-specs { grid-template-columns: 1fr; } }
 .brief-grid .field .label .note { font-weight: 400; margin-left: 4px; }
+
+/* ---------- Client welcome tour ---------- */
+.tour { position: fixed; inset: 0; z-index: 95; }
+.tour-block { position: absolute; inset: 0; }
+.tour-hole {
+  position: fixed; pointer-events: none;
+  box-shadow: 0 0 0 200vmax rgba(8, 13, 26, 0.55), 0 0 0 2px rgba(255, 255, 255, 0.9);
+  transition: top 0.38s cubic-bezier(0.32, 0.72, 0, 1), left 0.38s cubic-bezier(0.32, 0.72, 0, 1),
+    width 0.38s cubic-bezier(0.32, 0.72, 0, 1), height 0.38s cubic-bezier(0.32, 0.72, 0, 1), border-radius 0.38s ease;
+  animation: tour-dim 0.25s ease backwards;
+}
+.tour-card {
+  position: fixed; background: var(--surface); color: var(--text-primary);
+  border-radius: 18px; padding: 20px 20px 16px; box-shadow: var(--shadow-dialog);
+  transition: top 0.38s cubic-bezier(0.32, 0.72, 0, 1), left 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+  animation: tour-in 0.3s cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  outline: none;
+}
+.tour-body { animation: fade-in 0.22s ease backwards; padding-right: 22px; }
+.tour-count {
+  display: block; font: 700 11.5px/1 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--accent); margin-bottom: 10px;
+}
+.tour-card h2 { font-size: 19px; line-height: 1.25; margin: 0 0 8px; letter-spacing: -0.01em; }
+.tour-card p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--text-secondary); }
+.tour-x {
+  position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border-radius: 999px;
+  display: grid; place-items: center; border: 0; background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.tour-x:hover { background: var(--surface-alt); color: var(--text-primary); }
+.tour-foot { display: flex; align-items: center; gap: 8px; margin-top: 18px; }
+.tour-foot .btn { min-height: 36px; }
+.tour-dots { display: flex; gap: 5px; margin-right: auto; }
+.tour-dots span { width: 6px; height: 6px; border-radius: 999px; background: var(--border-strong); transition: width 0.25s ease, background 0.25s ease; }
+.tour-dots span[data-on="true"] { width: 18px; background: var(--accent); }
+@keyframes tour-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes tour-dim { from { box-shadow: 0 0 0 200vmax rgba(8, 13, 26, 0), 0 0 0 2px rgba(255, 255, 255, 0); } }
+@media (max-width: 767.98px) { .tour-foot .btn { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) {
+  .tour-hole, .tour-card { transition: none; }
+  .tour-card { animation: fade-in 0.15s ease backwards; }
+}
+/* Phone: the menu button sits top right of the greeting, so the tour and settings are one tap away. */
+.home-hero { position: relative; }
+.home-menu { position: absolute; top: 4px; right: 0; }

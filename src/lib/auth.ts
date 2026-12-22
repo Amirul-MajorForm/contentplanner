@@ -84,6 +84,8 @@ export type SessionUser = {
   clientId: string | null;
   isTeam: boolean;
   isAdmin: boolean;
+  /** Has finished or skipped the client welcome tour. */
+  tourSeen: boolean;
 };
 
 let hasAdmin = false;
@@ -111,6 +113,7 @@ export async function currentUser(): Promise<SessionUser | null> {
     clientId: u.role === "client" ? u.clientId : null,
     isTeam: u.role !== "client",
     isAdmin: u.role === "admin",
+    tourSeen: !!u.tourSeenAt,
   };
 }
 

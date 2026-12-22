@@ -77,6 +77,8 @@ model User {
   inviteExpiresAt DateTime?
   disabled        Boolean   @default(false)
   lastLoginAt     DateTime?
+  /// When a client login finished or skipped the welcome tour; null = show it on their next visit to Home.
+  tourSeenAt      DateTime?
   /// Set for client logins: the brand they belong to.
   clientId        String?
   client          Client?   @relation("ClientUsers", fields: [clientId], references: [id], onDelete: SetNull)

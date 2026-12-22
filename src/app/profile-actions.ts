@@ -22,3 +22,9 @@ export async function updateProfile(input: z.input<typeof ProfileZ>): Promise<Ac
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+/** The client welcome tour was finished or skipped, so it doesn't open again on its own. */
+export async function finishTour(): Promise<void> {
+  const me = await requireUser();
+  await db.user.update({ where: { id: me.id }, data: { tourSeenAt: new Date() } });
+}
