@@ -11,6 +11,7 @@ import { Icon } from "../Icon";
 import { Sheet } from "../Sheet";
 import { useShell } from "../Shell";
 import { Greeting } from "../Greeting";
+import { DeleteEditSheet } from "./DeleteEditSheet";
 import { useToast } from "../Toast";
 import { grabFrame, isAbort, readMeta, saveThumbnail, uploadVideo, type Meta } from "./upload";
 
@@ -30,10 +31,16 @@ export type EditCardData = {
 };
 
 export function EditCards({ clientId, edits, showIdea = true }: { clientId: string; edits: EditCardData[]; showIdea?: boolean }) {
+  const { user } = useShell();
+  const router = useRouter();
+  const [deleting, setDeleting] = useState<EditCardData | null>(null);
+  // Deleted edits leave the grid at once, before the refreshed list arrives.
+  const [gone, setGone] = useState<Set<string>>(() => new Set());
   return (
     <div className="edit-grid">
-      {edits.map((e) => (
-        <Link key={e.id} href={`/c/${clientId}/edits/${e.id}`} className="card edit-card">
+      {edits.filter((e) => !gone.has(e.id)).map((e) => (
+        <div key={e.id} className="edit-item">
+        <Link href={`/c/${clientId}/edits/${e.id}`} className="card edit-card">
           <div className="edit-thumb">
             {e.thumbUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -63,7 +70,24 @@ export function EditCards({ clientId, edits, showIdea = true }: { clientId: stri
             </div>
           </div>
         </Link>
+        {user.isTeam && (
+          <button type="button" className="edit-del" onClick={() => setDeleting(e)} aria-label={`Delete ${e.title}`} title="Delete edit">
+            <Icon name="trash" size={15} />
+          </button>
+        )}
+        </div>
       ))}
+      {deleting && (
+        <DeleteEditSheet
+          edit={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setGone((g) => new Set(g).add(deleting.id));
+            setDeleting(null);
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }
