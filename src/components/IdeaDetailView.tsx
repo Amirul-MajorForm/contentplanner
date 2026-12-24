@@ -11,6 +11,7 @@ import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 import { useShell } from "./Shell";
 import { useToast } from "./Toast";
+import { DeleteIdeaSheet } from "./DeleteIdeaSheet";
 import { EditCards, type EditCardData } from "./edits/EditsView";
 import { UploadSheet } from "./edits/UploadSheet";
 import { IdeaCritic } from "./IdeaCritic";
@@ -94,6 +95,8 @@ export function IdeaDetailView({
   const [tab, setTab] = useState<Tab>(initialTab);
   const [stageSheet, setStageSheet] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -221,15 +224,20 @@ export function IdeaDetailView({
                       ? "Archived ideas are hidden from the board."
                       : "Confirm an idea to start its shotlist."}
                 </span>
-                {idea.stage === "archived" ? (
-                  <button type="button" className="btn btn-alt" onClick={() => changeStage("idea")}>
-                    Restore
+                <div style={{ display: "flex", gap: 8, flex: "none" }}>
+                  {idea.stage === "archived" ? (
+                    <button type="button" className="btn btn-alt" onClick={() => changeStage("idea")}>
+                      Restore
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-alt" onClick={() => changeStage("archived")}>
+                      <Icon name="archive" size={15} /> Archive
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-alt btn-danger" onClick={() => setDeleteOpen(true)}>
+                    <Icon name="trash" size={15} /> Delete
                   </button>
-                ) : (
-                  <button type="button" className="btn btn-alt" onClick={() => changeStage("archived")}>
-                    <Icon name="archive" size={15} /> Archive
-                  </button>
-                )}
+                </div>
               </div>
             </div>
 
@@ -399,6 +407,13 @@ export function IdeaDetailView({
         )}
       </div>
 
+      {deleteOpen && (
+        <DeleteIdeaSheet
+          idea={idea}
+          onClose={() => setDeleteOpen(false)}
+          onDeleted={() => router.replace(backHref)}
+        />
+      )}
       {stageSheet && (
         <Sheet title="Move to" onClose={() => setStageSheet(false)}>
           <div className="option-list">

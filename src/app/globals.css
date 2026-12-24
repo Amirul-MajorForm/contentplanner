@@ -2208,3 +2208,16 @@ select.shots-input { cursor: pointer; }
 /* Phone: the menu button sits top right of the greeting, so the tour and settings are one tap away. */
 .home-hero { position: relative; }
 .home-menu { position: absolute; top: 4px; right: 0; }
+
+/* ---------- Delete idea ---------- */
+.btn-delete, .btn-delete:hover { background: var(--bad); border-color: var(--bad); box-shadow: none; }
+.idea-item { position: relative; }
+.idea-item .idea-row { padding-right: 52px; }
+.idea-del {
+  position: absolute; right: 10px; bottom: 10px; width: 32px; height: 32px; border-radius: 999px;
+  display: grid; place-items: center; border: 0; background: transparent; color: var(--text-muted);
+  cursor: pointer; opacity: 0; transition: opacity 0.12s, background 0.12s, color 0.12s;
+}
+.idea-item:hover .idea-del, .idea-del:focus-visible { opacity: 1; }
+.idea-del:hover { background: var(--bad-bg); color: var(--bad); }
+@media (hover: none) { .idea-del { opacity: 1; } }

@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Format, Stage } from "@prisma/client";
 import { Icon } from "./Icon";
 import { Greeting } from "./Greeting";
+import { DeleteIdeaSheet } from "./DeleteIdeaSheet";
 import { useShell } from "./Shell";
 import type { IdeaListItem } from "@/lib/ideas";
 import { premiseBand } from "@/lib/mcif";
@@ -28,8 +30,13 @@ function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-export function IdeasView({ ideas, initialStage, initialFormat, initialQuery }: Props) {
-  const { client, openDrawer, openCapture } = useShell();
+export function IdeasView({ ideas: allIdeas, initialStage, initialFormat, initialQuery }: Props) {
+  const { client, user, openDrawer, openCapture } = useShell();
+  const router = useRouter();
+  const [deleting, setDeleting] = useState<IdeaListItem | null>(null);
+  // Deleted ideas leave the list at once, before the refreshed list arrives.
+  const [gone, setGone] = useState<Set<string>>(() => new Set());
+  const ideas = useMemo(() => allIdeas.filter((i) => !gone.has(i.id)), [allIdeas, gone]);
   const [stage, setStage] = useState<Stage>(initialStage);
   const [format, setFormat] = useState<Format | "all">(initialFormat);
   const [query, setQuery] = useState(initialQuery);
@@ -240,7 +247,13 @@ export function IdeasView({ ideas, initialStage, initialFormat, initialQuery }: 
             </h2>
             <div className="idea-list">
               {g.items.map((i) => (
-                <IdeaRow key={i.id} idea={i} clientId={client.id} alert={g.label === "Needs a decision"} />
+                <IdeaRow
+                  key={i.id}
+                  idea={i}
+                  clientId={client.id}
+                  alert={g.label === "Needs a decision"}
+                  onDelete={user.isTeam ? () => setDeleting(i) : undefined}
+                />
               ))}
             </div>
           </section>
@@ -272,13 +285,35 @@ export function IdeasView({ ideas, initialStage, initialFormat, initialQuery }: 
       <button type="button" className="fab" onClick={openCapture}>
         <Icon name="plus" size={20} /> New idea
       </button>
+
+      {deleting && (
+        <DeleteIdeaSheet
+          idea={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setGone((g) => new Set(g).add(deleting.id));
+            setDeleting(null);
+            router.refresh();
+          }}
+        />
+      )}
     </>
   );
 }
 
 const CLIENT_TAG = { shared: "Shared with client", approved: "Client approved", changes_requested: "Client wants changes" };
 
-function IdeaRow({ idea: i, clientId, alert }: { idea: IdeaListItem; clientId: string; alert: boolean }) {
+function IdeaRow({
+  idea: i,
+  clientId,
+  alert,
+  onDelete,
+}: {
+  idea: IdeaListItem;
+  clientId: string;
+  alert: boolean;
+  onDelete?: () => void;
+}) {
   const score = i.keep - i.pass;
   const votes = i.keep + i.pass;
 
@@ -306,6 +341,7 @@ function IdeaRow({ idea: i, clientId, alert }: { idea: IdeaListItem; clientId: s
   if (!votes && !i.comments) meta.push(i.refs ? "Reference attached" : "No votes yet");
 
   return (
+    <div className="idea-item">
     <Link href={`/c/${clientId}/ideas/${i.id}`} className={`idea-row ${alert ? "alert" : ""}`} title={i.title}>
       <div className="top">
         <span className="pill pill-accent">{FORMAT_LABEL[i.format]}</span>
@@ -324,5 +360,11 @@ function IdeaRow({ idea: i, clientId, alert }: { idea: IdeaListItem; clientId: s
         {i.sharedWithClient && !i.fromClient && <span className="shared-tag">{CLIENT_TAG[i.clientDecision ?? "shared"]}</span>}
       </div>
     </Link>
+    {onDelete && (
+      <button type="button" className="idea-del" onClick={onDelete} aria-label={`Delete ${i.title}`} title="Delete idea">
+        <Icon name="trash" size={16} />
+      </button>
+    )}
+    </div>
   );
 }

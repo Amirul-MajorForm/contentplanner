@@ -141,6 +141,16 @@ export async function setStage(ideaId: string, stage: string): Promise<ActionRes
   return { ok: true };
 }
 
+/** Team only. Removes the idea with its comments, votes, shot list and history; edits, carousels and premises made from it are kept and unlinked. */
+export async function deleteIdea(ideaId: string): Promise<ActionResult> {
+  await requireTeam();
+  const idea = await db.idea.findUnique({ where: { id: ideaId }, select: { clientId: true } });
+  if (!idea) return { ok: true };
+  await db.idea.delete({ where: { id: ideaId } });
+  revalidateIdea(idea.clientId);
+  return { ok: true };
+}
+
 const TEXT_FIELDS = ["title", "hook", "keyMessage", "cta", "notes", "shootLocation"] as const;
 const DATE_FIELDS = ["shootDate", "postDate", "voteClosesAt"] as const;
 export type EditableField =
