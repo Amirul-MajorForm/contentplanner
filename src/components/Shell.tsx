@@ -15,7 +15,7 @@ import { ProfileSheet } from "./ProfileSheet";
 import { ClientTour } from "./ClientTour";
 import { finishTour } from "@/app/profile-actions";
 
-export type ShellClient = { id: string; name: string; accent: Accent; color: string | null; editOnly?: boolean };
+export type ShellClient = { id: string; name: string; accent: Accent; color: string | null; editOnly?: boolean; ideaTags?: string[] };
 export type ShellUser = {
   id: string;
   name: string;

@@ -26,6 +26,7 @@ export type IdeaListItem = {
   fromClient: boolean;
   requestType: string | null;
   dueDate: string | null;
+  tags: string[];
   /** Team only: the critic's last score out of 50 */
   critiqueScore: number | null;
 };
@@ -38,7 +39,7 @@ export async function listIdeas(clientId: string, forClient = false): Promise<Id
     select: {
       id: true, title: true, format: true, platforms: true, stage: true, notes: true,
       createdAt: true, voteClosesAt: true, shootDate: true, postDate: true, sharedWithClient: true, clientDecision: true, hook: true,
-      fromClient: true, requestType: true, dueDate: true, critiqueScore: true,
+      fromClient: true, requestType: true, dueDate: true, critiqueScore: true, tags: true,
       owner: { select: { name: true } },
       votes: { select: { value: true } },
       _count: { select: { comments: forClient ? { where: { internal: false } } : true, refs: true } },
@@ -67,6 +68,7 @@ export async function listIdeas(clientId: string, forClient = false): Promise<Id
     requestType: r.requestType,
     dueDate: r.dueDate?.toISOString() ?? null,
     critiqueScore: forClient ? null : r.critiqueScore,
+    tags: r.tags,
   }));
 }
 

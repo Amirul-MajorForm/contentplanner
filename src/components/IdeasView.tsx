@@ -7,6 +7,7 @@ import type { Format, Stage } from "@prisma/client";
 import { Icon } from "./Icon";
 import { Greeting } from "./Greeting";
 import { DeleteIdeaSheet } from "./DeleteIdeaSheet";
+import { TagPicker } from "./TagPicker";
 import { useShell } from "./Shell";
 import type { IdeaListItem } from "@/lib/ideas";
 import { premiseBand } from "@/lib/mcif";
@@ -39,6 +40,7 @@ export function IdeasView({ ideas: allIdeas, initialStage, initialFormat, initia
   const ideas = useMemo(() => allIdeas.filter((i) => !gone.has(i.id)), [allIdeas, gone]);
   const [stage, setStage] = useState<Stage>(initialStage);
   const [format, setFormat] = useState<Format | "all">(initialFormat);
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [searchOpen, setSearchOpen] = useState(!!initialQuery);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -93,7 +95,14 @@ export function IdeasView({ ideas: allIdeas, initialStage, initialFormat, initia
     for (const i of inStage) c[i.format] = (c[i.format] ?? 0) + 1;
     return c;
   }, [inStage]);
-  const visible = format === "all" ? inStage : inStage.filter((i) => i.format === format);
+  const byFormat = format === "all" ? inStage : inStage.filter((i) => i.format === format);
+  const tagOptions = client.ideaTags ?? [];
+  const tagCounts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const i of byFormat) for (const t of i.tags) c[t] = (c[t] ?? 0) + 1;
+    return c;
+  }, [byFormat]);
+  const visible = tagFilter ? byFormat.filter((i) => i.tags.includes(tagFilter)) : byFormat;
 
   const visibleStages = STAGES.filter((s) => (stageCounts[s.id] ?? 0) > 0 || s.id === stage);
   const archivedCount = stageCounts.archived ?? 0;
@@ -239,6 +248,17 @@ export function IdeasView({ ideas: allIdeas, initialStage, initialFormat, initia
             ))}
           </div>
         )}
+        {inStage.length > 0 && tagOptions.some((t) => tagCounts[t] || tagFilter === t) && (
+          <div className="chips" role="group" aria-label="Tag">
+            {tagOptions
+              .filter((t) => tagCounts[t] || tagFilter === t)
+              .map((t) => (
+                <button key={t} type="button" className="chip" aria-pressed={tagFilter === t} onClick={() => setTagFilter(tagFilter === t ? null : t)}>
+                  {t} ({tagCounts[t] ?? 0})
+                </button>
+              ))}
+          </div>
+        )}
 
         {groups.map((g) => (
           <section key={g.label} aria-label={g.label} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -342,9 +362,10 @@ function IdeaRow({
 
   return (
     <div className="idea-item">
-    <Link href={`/c/${clientId}/ideas/${i.id}`} className={`idea-row ${alert ? "alert" : ""}`} title={i.title}>
+    <div className={`idea-row ${alert ? "alert" : ""}`}>
       <div className="top">
         <span className="pill pill-accent">{FORMAT_LABEL[i.format]}</span>
+        <TagPicker ideaId={i.id} tags={i.tags} />
         <span className="plat">{platformsText(i.platforms)}</span>
         {i.fromClient && <span className="pill pill-paused">{i.requestType === "edit" ? "Client edit brief" : "Client brief"}</span>}
         {i.critiqueScore != null && (
@@ -354,12 +375,15 @@ function IdeaRow({
         )}
         {tag}
       </div>
-      <div className="title">{i.title}</div>
+      {/* The title link stretches over the whole card; the tag and delete buttons sit above it. */}
+      <Link href={`/c/${clientId}/ideas/${i.id}`} className="title idea-link" title={i.title}>
+        {i.title}
+      </Link>
       <div className="meta">
         {meta.join(" · ")}
         {i.sharedWithClient && !i.fromClient && <span className="shared-tag">{CLIENT_TAG[i.clientDecision ?? "shared"]}</span>}
       </div>
-    </Link>
+    </div>
     {onDelete && (
       <button type="button" className="idea-del" onClick={onDelete} aria-label={`Delete ${i.title}`} title="Delete idea">
         <Icon name="trash" size={16} />

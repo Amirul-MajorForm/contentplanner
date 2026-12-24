@@ -12,6 +12,7 @@ import { Sheet } from "./Sheet";
 import { useShell } from "./Shell";
 import { useToast } from "./Toast";
 import { DeleteIdeaSheet } from "./DeleteIdeaSheet";
+import { TagPicker } from "./TagPicker";
 import { EditCards, type EditCardData } from "./edits/EditsView";
 import { UploadSheet } from "./edits/UploadSheet";
 import { IdeaCritic } from "./IdeaCritic";
@@ -34,6 +35,7 @@ import { useRouter } from "next/navigation";
 
 export type DetailIdea = {
   id: string;
+  tags: string[];
   clientId: string;
   title: string;
   format: Format;
@@ -156,6 +158,7 @@ export function IdeaDetailView({
               ) : (
                 <span className="pill pill-scheduled">For your action</span>
               )}
+              <TagPicker ideaId={idea.id} tags={idea.tags} />
               <span>
                 {FORMAT_LABEL[idea.format]} · {platformsText(idea.platforms)}
                 {isTeam ? ` · Owner ${idea.ownerName ?? DASH}` : ""}

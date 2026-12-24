@@ -22,7 +22,7 @@ export default async function ClientLayout({
   const client = clients.find((c) => c.id === clientId);
   if (!client) notFound();
   const rail = (await cookies()).get("sb")?.value === "rail";
-  const slim = (c: (typeof clients)[number]) => ({ id: c.id, name: c.name, accent: c.accent, color: c.color, editOnly: c.editOnly });
+  const slim = (c: (typeof clients)[number]) => ({ id: c.id, name: c.name, accent: c.accent, color: c.color, editOnly: c.editOnly, ideaTags: c.ideaTags });
   return (
     <Shell
       initialRail={rail}

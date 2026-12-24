@@ -55,6 +55,7 @@ export default async function IdeaPage({
     dueDate: idea.dueDate?.toISOString() ?? null,
     brief: idea.brief as IdeaBrief | null,
     fromClient: idea.fromClient,
+    tags: idea.tags,
     premise: idea.premise,
     shotHistory: user.isTeam ? await shotHistory(idea.id) : {},
     critique: user.isTeam ? (idea.critique as Critique | null) : null,

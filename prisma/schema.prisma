@@ -110,6 +110,8 @@ model Client {
   archived  Boolean  @default(false)
   /// Edit-only client: they shoot and send footage, we edit. Hides Strategy and
   /// Shoots, and their briefs go straight to confirmed.
+  /// The tags this brand files its ideas under (e.g. Retail, Bakery). Team manages the list; team and client pick from it.
+  ideaTags  String[] @default([])
   editOnly  Boolean  @default(false)
   /// Handles shown on the feed preview, without the @.
   igHandle     String?
@@ -155,6 +157,8 @@ model Idea {
   fromClient    Boolean    @default(false)
   /// Independent critic review of this idea (same 10 criteria and gates as premises)
   critique      Json?
+  /// Picked from the client's ideaTags.
+  tags          String[]   @default([])
   critiqueScore Int?
   critiquedAt   DateTime?
   createdAt     DateTime   @default(now())

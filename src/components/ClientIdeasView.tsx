@@ -7,6 +7,7 @@ import { fmtAge, fmtDay } from "@/lib/dates";
 import { PageHeader } from "./PageHeader";
 import { Icon } from "./Icon";
 import { useShell } from "./Shell";
+import { TagPicker } from "./TagPicker";
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
@@ -42,9 +43,10 @@ export function ClientIdeasView({ clientId, clientName, ideas }: { clientId: str
             </h2>
             <div className="idea-list">
               {g.items.map((i) => (
-                <Link key={i.id} href={`/c/${clientId}/ideas/${i.id}`} className="idea-row" title={i.title}>
+                <div key={i.id} className="idea-row">
                   <div className="top">
                     <span className="pill pill-accent">{FORMAT_LABEL[i.format]}</span>
+                    <TagPicker ideaId={i.id} tags={i.tags} />
                     <span className="plat">{platformsText(i.platforms)}</span>
                     {i.fromClient ? (
                       <span className="pill pill-scheduled">{i.stage === "idea" ? "Brief sent" : i.stage === "posted" ? "Posted" : "In progress"}</span>
@@ -56,7 +58,9 @@ export function ClientIdeasView({ clientId, clientName, ideas }: { clientId: str
                       <span className="pill pill-scheduled">For your action</span>
                     )}
                   </div>
-                  <div className="title">{i.title}</div>
+                  <Link href={`/c/${clientId}/ideas/${i.id}`} className="title idea-link" title={i.title}>
+                    {i.title}
+                  </Link>
                   {i.hook && <div className="meta" style={{ color: "var(--text)" }}>{i.hook}</div>}
                   <div className="meta">
                     {[
@@ -68,7 +72,7 @@ export function ClientIdeasView({ clientId, clientName, ideas }: { clientId: str
                       .filter(Boolean)
                       .join(" · ")}
                   </div>
-                </Link>
+                </div>
               ))}
             </div>
           </section>
