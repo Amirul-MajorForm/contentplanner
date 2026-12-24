@@ -2298,3 +2298,28 @@ select.shots-input { cursor: pointer; }
 .edit-item:hover .edit-del, .edit-del:focus-visible { opacity: 1; }
 .edit-del:hover { background: var(--bad); }
 @media (hover: none) { .edit-del { opacity: 1; } }
+
+/* ---------- Ideas: stage menu on each card, list / tiles view ---------- */
+.idea-row .stage-btn { position: relative; z-index: 1; flex: none; cursor: pointer; }
+.stage-pop { width: 190px; }
+.stage-opt {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 6px;
+  border: 0; border-radius: 9px; background: transparent; color: inherit; cursor: pointer;
+}
+.stage-opt:hover, .stage-opt:focus-visible { background: var(--surface-hover); outline: none; }
+.view-seg { margin-left: auto; flex: none; }
+.view-seg button { width: 34px; padding: 0; display: grid; place-items: center; }
+
+.content-tiles { max-width: 1240px; width: 100%; }
+.idea-list.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.idea-list.tiles .idea-item { display: flex; }
+.idea-list.tiles .idea-row { flex: 1; display: flex; flex-direction: column; min-height: 168px; padding-right: 16px; }
+.idea-list.tiles .idea-row .top { flex-wrap: wrap; row-gap: 6px; }
+.idea-list.tiles .idea-row .stage-btn { margin-left: auto; }
+.idea-list.tiles .idea-row .title {
+  white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; font-size: 15px; margin: 10px 0 4px;
+}
+.tile-sub { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 8px; }
+.tile-sub .plat { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.idea-list.tiles .idea-row .meta { white-space: normal; margin-top: auto; padding-right: 30px; }
+.idea-list.tiles .idea-row .shared-tag { display: block; margin: 4px 0 0; }

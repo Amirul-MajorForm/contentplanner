@@ -8,10 +8,13 @@ import { Icon } from "./Icon";
 import { Greeting } from "./Greeting";
 import { DeleteIdeaSheet } from "./DeleteIdeaSheet";
 import { TagPicker } from "./TagPicker";
+import { StageMenu } from "./StageMenu";
+import { useToast } from "./Toast";
+import { setStage as saveStage } from "@/app/actions";
 import { useShell } from "./Shell";
 import type { IdeaListItem } from "@/lib/ideas";
 import { premiseBand } from "@/lib/mcif";
-import { DASH, FORMATS, FORMAT_LABEL, STAGES, platformsText } from "@/lib/constants";
+import { DASH, FORMATS, FORMAT_LABEL, STAGES, STAGE_LABEL, platformsText } from "@/lib/constants";
 import { daysFromToday, fmtAge, fmtDay, monthName } from "@/lib/dates";
 
 type Props = {
@@ -37,7 +40,34 @@ export function IdeasView({ ideas: allIdeas, initialStage, initialFormat, initia
   const [deleting, setDeleting] = useState<IdeaListItem | null>(null);
   // Deleted ideas leave the list at once, before the refreshed list arrives.
   const [gone, setGone] = useState<Set<string>>(() => new Set());
-  const ideas = useMemo(() => allIdeas.filter((i) => !gone.has(i.id)), [allIdeas, gone]);
+  // Stage changes show at once; the refreshed list from the server replaces them.
+  const [moved, setMoved] = useState<Record<string, Stage>>({});
+  useEffect(() => setMoved({}), [allIdeas]);
+  const ideas = useMemo(
+    () => allIdeas.filter((i) => !gone.has(i.id)).map((i) => (moved[i.id] ? { ...i, stage: moved[i.id] } : i)),
+    [allIdeas, gone, moved],
+  );
+  const toast = useToast();
+  const moveIdea = async (i: IdeaListItem, to: Stage) => {
+    setMoved((m) => ({ ...m, [i.id]: to }));
+    const r = await saveStage(i.id, to);
+    if (!r.ok) {
+      setMoved((m) => ({ ...m, [i.id]: i.stage }));
+      return toast(r.error ?? "Couldn't move the idea", "error");
+    }
+    toast(`Moved “${i.title.length > 40 ? `${i.title.slice(0, 40)}…` : i.title}” to ${STAGE_LABEL[to]}`);
+    router.refresh();
+  };
+
+  // List or tiles, remembered on this device.
+  const [view, setView] = useState<"list" | "tiles">("list");
+  useEffect(() => {
+    if (localStorage.getItem("cl.ideas.view") === "tiles") setView("tiles");
+  }, []);
+  const pickView = (v: "list" | "tiles") => {
+    setView(v);
+    localStorage.setItem("cl.ideas.view", v);
+  };
   const [stage, setStage] = useState<Stage>(initialStage);
   const [format, setFormat] = useState<Format | "all">(initialFormat);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
@@ -229,7 +259,7 @@ export function IdeasView({ ideas: allIdeas, initialStage, initialFormat, initia
         {stageSeg && <div className="header-second only-mobile">{stageSeg}</div>}
       </header>
 
-      <div className="content content-narrow">
+      <div className={`content ${view === "tiles" ? "content-tiles" : "content-narrow"}`}>
         {inStage.length > 0 && (
           <div className="chips" role="group" aria-label="Format">
             <button type="button" className="chip" aria-pressed={format === "all"} onClick={() => setFormat("all")}>
@@ -246,6 +276,14 @@ export function IdeasView({ ideas: allIdeas, initialStage, initialFormat, initia
                 {f.plural} ({formatCounts[f.id] ?? 0})
               </button>
             ))}
+            <div className="seg view-seg" role="group" aria-label="View">
+              <button type="button" aria-pressed={view === "list"} onClick={() => pickView("list")} aria-label="List view" title="List">
+                <Icon name="menu" size={16} />
+              </button>
+              <button type="button" aria-pressed={view === "tiles"} onClick={() => pickView("tiles")} aria-label="Tile view" title="Tiles">
+                <Icon name="grid" size={16} />
+              </button>
+            </div>
           </div>
         )}
         {inStage.length > 0 && tagOptions.some((t) => tagCounts[t] || tagFilter === t) && (
@@ -265,9 +303,11 @@ export function IdeasView({ ideas: allIdeas, initialStage, initialFormat, initia
             <h2 className="group-label" style={{ margin: "4px 0 0" }}>
               {g.label}
             </h2>
-            <div className="idea-list">
+            <div className={`idea-list${view === "tiles" ? " tiles" : ""}`}>
               {g.items.map((i) => (
                 <IdeaRow
+                  tile={view === "tiles"}
+                  onStage={user.isTeam ? (to) => moveIdea(i, to) : undefined}
                   key={i.id}
                   idea={i}
                   clientId={client.id}
@@ -328,11 +368,15 @@ function IdeaRow({
   clientId,
   alert,
   onDelete,
+  onStage,
+  tile,
 }: {
   idea: IdeaListItem;
   clientId: string;
   alert: boolean;
   onDelete?: () => void;
+  onStage?: (to: Stage) => void;
+  tile?: boolean;
 }) {
   const score = i.keep - i.pass;
   const votes = i.keep + i.pass;
@@ -366,15 +410,22 @@ function IdeaRow({
       <div className="top">
         <span className="pill pill-accent">{FORMAT_LABEL[i.format]}</span>
         <TagPicker ideaId={i.id} tags={i.tags} />
-        <span className="plat">{platformsText(i.platforms)}</span>
+        {!tile && <span className="plat">{platformsText(i.platforms)}</span>}
         {i.fromClient && <span className="pill pill-paused">{i.requestType === "edit" ? "Client edit brief" : "Client brief"}</span>}
         {i.critiqueScore != null && (
           <span className={`score ${premiseBand(i.critiqueScore)}`} title="Critic score">
             {i.critiqueScore}/50
           </span>
         )}
-        {tag}
+        {onStage && <StageMenu stage={i.stage} onChange={onStage} />}
+        {!tile && tag}
       </div>
+      {tile && (
+        <div className="tile-sub">
+          <span className="plat">{platformsText(i.platforms)}</span>
+          {tag}
+        </div>
+      )}
       {/* The title link stretches over the whole card; the tag and delete buttons sit above it. */}
       <Link href={`/c/${clientId}/ideas/${i.id}`} className="title idea-link" title={i.title}>
         {i.title}
