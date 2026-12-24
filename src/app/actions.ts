@@ -159,12 +159,28 @@ export type EditableField =
   | "ownerId"
   | "format"
   | "platforms"
-  | "clientId";
+  | "clientId"
+  | "driveUrl";
+
+/** Fields a client login may change on an idea they can see. Owner, brand and voting stay with the team. */
+const CLIENT_FIELDS: readonly EditableField[] = [
+  "title", "hook", "keyMessage", "cta", "notes", "shootLocation", "shootDate", "postDate", "format", "platforms", "driveUrl",
+];
+
+/** The signed-in user, if they may edit this idea: any team member, or a client login for an idea shared with them or sent by them. */
+async function ideaEditor(ideaId: string) {
+  const user = await requireUser();
+  const idea = await db.idea.findUnique({ where: { id: ideaId }, select: { clientId: true, sharedWithClient: true, fromClient: true } });
+  if (!idea || !canSeeClient(user, idea.clientId)) return null;
+  if (!user.isTeam && !idea.sharedWithClient && !idea.fromClient) return null;
+  return { user, idea };
+}
 
 export async function updateIdeaField(ideaId: string, field: EditableField, value: unknown): Promise<ActionResult> {
-  const user = await requireTeam();
-  const idea = await db.idea.findUnique({ where: { id: ideaId }, select: { clientId: true } });
-  if (!idea) return { ok: false, error: "That idea no longer exists" };
+  const ed = await ideaEditor(ideaId);
+  if (!ed) return { ok: false, error: "That idea no longer exists" };
+  const { user, idea } = ed;
+  if (!user.isTeam && !CLIENT_FIELDS.includes(field)) return { ok: false, error: "That field can't be edited" };
 
   let data: Prisma.IdeaUncheckedUpdateInput;
   if ((TEXT_FIELDS as readonly string[]).includes(field)) {
@@ -178,6 +194,14 @@ export async function updateIdeaField(ideaId: string, field: EditableField, valu
     const d = raw ? fromDateInput(raw) : null;
     if (raw && !d) return { ok: false, error: "That date doesn't look right" };
     data = { [field]: d };
+  } else if (field === "driveUrl") {
+    const raw = typeof value === "string" ? value.trim() : "";
+    if (!raw) data = { driveUrl: null };
+    else {
+      const u = UrlZ.safeParse(raw);
+      if (!u.success) return { ok: false, error: "That doesn't look like a link" };
+      data = { driveUrl: u.data };
+    }
   } else if (field === "ownerId") {
     const id = typeof value === "string" && value ? value : null;
     if (id && !(await db.user.findUnique({ where: { id }, select: { id: true } }))) {
@@ -208,11 +232,11 @@ export async function updateIdeaField(ideaId: string, field: EditableField, valu
 }
 
 export async function addRef(ideaId: string, rawUrl: string, label?: string): Promise<ActionResult> {
-  const user = await requireTeam();
   const u = UrlZ.safeParse(rawUrl);
   if (!u.success) return { ok: false, error: "That doesn't look like a link" };
-  const idea = await db.idea.findUnique({ where: { id: ideaId }, select: { clientId: true } });
-  if (!idea) return { ok: false, error: "That idea no longer exists" };
+  const ed = await ideaEditor(ideaId);
+  if (!ed) return { ok: false, error: "That idea no longer exists" };
+  const { user, idea } = ed;
   await db.ideaRef.create({ data: { ideaId, url: u.data, label: label?.trim() || null } });
   await log(ideaId, user.id, "ref.added", { url: u.data });
   revalidateIdea(idea.clientId);
@@ -220,9 +244,11 @@ export async function addRef(ideaId: string, rawUrl: string, label?: string): Pr
 }
 
 export async function removeRef(refId: string): Promise<ActionResult> {
-  const user = await requireTeam();
   const ref = await db.ideaRef.findUnique({ where: { id: refId }, include: { idea: { select: { clientId: true } } } });
   if (!ref) return { ok: true };
+  const ed = await ideaEditor(ref.ideaId);
+  if (!ed) return { ok: false, error: "That idea no longer exists" };
+  const { user } = ed;
   await db.ideaRef.delete({ where: { id: refId } });
   await log(ref.ideaId, user.id, "ref.removed", { url: ref.url });
   revalidateIdea(ref.idea.clientId);

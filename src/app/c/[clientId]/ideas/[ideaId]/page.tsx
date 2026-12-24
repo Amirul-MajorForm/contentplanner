@@ -46,6 +46,7 @@ export default async function IdeaPage({
     notes: idea.notes,
     shootDate: idea.shootDate?.toISOString() ?? null,
     shootLocation: idea.shootLocation,
+    driveUrl: idea.driveUrl,
     postDate: idea.postDate?.toISOString() ?? null,
     refs: idea.refs.map((r) => ({ id: r.id, url: r.url, label: r.label })),
     shotCount: idea._count.shots,

@@ -17,7 +17,7 @@ import { EditCards, type EditCardData } from "./edits/EditsView";
 import { UploadSheet } from "./edits/UploadSheet";
 import { IdeaCritic } from "./IdeaCritic";
 import type { Critique } from "@/lib/mcif";
-import { BriefDetails, ClientBrief, DecisionCard, IdeaComments, ShareCard, type IdeaComment } from "./IdeaCollab";
+import { BriefDetails, DecisionCard, IdeaComments, ShareCard, type IdeaComment } from "./IdeaCollab";
 import {
   DASH,
   FORMATS,
@@ -49,6 +49,7 @@ export type DetailIdea = {
   notes: string | null;
   shootDate: string | null;
   shootLocation: string | null;
+  driveUrl: string | null;
   postDate: string | null;
   refs: { id: string; url: string | null; label: string | null }[];
   shotCount: number;
@@ -196,7 +197,6 @@ export function IdeaDetailView({
           <div id="panel-brief" role="tabpanel" style={{ display: "contents" }}>
             {!idea.fromClient && <DecisionCard idea={idea} />}
             <BriefDetails idea={idea} />
-            <ClientBrief idea={idea} />
           </div>
         )}
         {tab === "brief" && isTeam && (
@@ -245,6 +245,11 @@ export function IdeaDetailView({
             </div>
 
             {(idea.format === "carousel" || idea.carousels.length > 0) && <CarouselCard idea={idea} />}
+          </div>
+        )}
+        {/* The brief itself: team and client both edit it (clients can't change the owner). */}
+        {tab === "brief" && (
+          <div style={{ display: "contents" }}>
             <div className="card brief-list">
               <BriefText
                 label="Title"
@@ -286,6 +291,7 @@ export function IdeaDetailView({
                 }
                 onRemove={(id) => save({ refs: idea.refs.filter((r) => r.id !== id) }, () => removeRef(id))}
               />
+              <DriveLink value={idea.driveUrl} onSave={(v) => saveField("driveUrl", v, { driveUrl: v })} />
             </div>
 
             <div className="card brief-grid">
@@ -305,7 +311,7 @@ export function IdeaDetailView({
                 placeholder="e.g. Studio B"
                 onSave={(v) => saveField("shootLocation", v, { shootLocation: v })}
               />
-              <div className="brief-item">
+              {isTeam && <div className="brief-item">
                 <label className="label" htmlFor="owner">
                   Owner
                 </label>
@@ -325,7 +331,7 @@ export function IdeaDetailView({
                     </option>
                   ))}
                 </select>
-              </div>
+              </div>}
             </div>
 
             <div className="card brief-list">
@@ -523,6 +529,65 @@ function BriefText({
           }}
         >
           {value || placeholder || DASH}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The idea's Google Drive folder: a link to open, with Change / Remove, or a field to paste one. */
+function DriveLink({ value, onSave }: { value: string | null; onSave: (v: string | null) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value ?? "");
+  const commit = () => {
+    setEditing(false);
+    const next = draft.trim();
+    if (next !== (value ?? "")) onSave(next || null);
+  };
+  return (
+    <div className="brief-item">
+      <label className="label" htmlFor="f-drive">
+        Google Drive link
+      </label>
+      {editing ? (
+        <div style={{ display: "flex", gap: 8 }}>
+          <input
+            id="f-drive"
+            className="input"
+            type="url"
+            inputMode="url"
+            autoFocus
+            placeholder="Paste a Google Drive folder or file link"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commit();
+              if (e.key === "Escape") {
+                setDraft(value ?? "");
+                setEditing(false);
+              }
+            }}
+          />
+          <button type="button" className="btn" onClick={commit}>
+            Save
+          </button>
+        </div>
+      ) : value ? (
+        <div className="ref-row drive-row">
+          <Icon name="external" size={15} />
+          <a href={value} target="_blank" rel="noopener noreferrer">
+            {/drive\.google\.com|docs\.google\.com/.test(value) ? "Open in Google Drive" : value.replace(/^https?:\/\/(www\.)?/, "")}
+          </a>
+          <button type="button" className="btn-link" onClick={() => { setDraft(value); setEditing(true); }}>
+            Change
+          </button>
+          <button type="button" className="icon-btn" aria-label="Remove Google Drive link" onClick={() => onSave(null)}>
+            <Icon name="x" size={15} />
+          </button>
+        </div>
+      ) : (
+        <button id="f-drive" type="button" className="btn-link" style={{ alignSelf: "flex-start" }} onClick={() => { setDraft(""); setEditing(true); }}>
+          + Add Google Drive link
         </button>
       )}
     </div>

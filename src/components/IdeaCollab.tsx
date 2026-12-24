@@ -2,7 +2,6 @@
 
 import { useOptimistic, useState } from "react";
 import { addIdeaComment, decideIdea, deleteIdeaComment, setIdeaShared } from "@/app/idea-actions";
-import { DASH, FORMAT_LABEL, platformsText } from "@/lib/constants";
 import { fmtAge, fmtDay, fmtStamp } from "@/lib/dates";
 import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
@@ -165,42 +164,6 @@ export function BriefDetails({ idea }: { idea: DetailIdea }) {
         <div className="brief-item">
           <span className="label">Anything else</span>
           <div className="read-value pre-wrap">{idea.notes}</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Client: the brief, read-only, without internal fields. */
-export function ClientBrief({ idea }: { idea: DetailIdea }) {
-  const rows: [string, React.ReactNode][] = [
-    ["Format", `${FORMAT_LABEL[idea.format]} · ${platformsText(idea.platforms)}`],
-    ["Hook (first 2 seconds)", idea.hook],
-    ["Key message", idea.keyMessage],
-    ["CTA", idea.cta],
-    ["Shoot", [idea.shootDate ? fmtDay(idea.shootDate) : null, idea.shootLocation].filter(Boolean).join(" · ") || null],
-    ["Target post date", idea.postDate ? fmtDay(idea.postDate) : null],
-  ];
-  const links = idea.refs.filter((r) => r.url);
-  return (
-    <div className="card brief-list">
-      {rows.map(([label, value]) => (
-        <div key={label} className="brief-item">
-          <span className="label">{label}</span>
-          <div className={`read-value ${value ? "" : "muted"}`}>{value || DASH}</div>
-        </div>
-      ))}
-      {links.length > 0 && (
-        <div className="brief-item">
-          <span className="label">Reference links</span>
-          <div className="ref-list">
-            {links.map((r) => (
-              <div key={r.id} className="ref-row">
-                <Icon name="link" size={15} />
-                <a href={r.url!} target="_blank" rel="noopener noreferrer">{r.label || r.url!.replace(/^https?:\/\/(www\.)?/, "")}</a>
-              </div>
-            ))}
-          </div>
         </div>
       )}
     </div>

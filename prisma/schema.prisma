@@ -158,6 +158,8 @@ model Idea {
   /// Independent critic review of this idea (same 10 criteria and gates as premises)
   critique      Json?
   /// Picked from the client's ideaTags.
+  /// Google Drive folder or file for this idea (footage, assets). Team and client can set it.
+  driveUrl      String?
   tags          String[]   @default([])
   critiqueScore Int?
   critiquedAt   DateTime?
