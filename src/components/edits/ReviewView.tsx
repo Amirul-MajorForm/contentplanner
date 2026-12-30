@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { MentionBox, MentionText, type MentionBoxHandle } from "../Mentions";
+import { plainMentions, type MentionPerson } from "@/lib/mentions";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { EditStatus } from "@prisma/client";
 import { addComment, deleteComment, deleteEdit, setCommentResolved, setEditStatus, updateEdit } from "@/app/edit-actions";
@@ -30,7 +32,12 @@ type Comment = {
   user: { id: string; name: string; avatarColor: string | null; avatarIcon: string | null } | null;
 };
 
-export type ReviewProps = {
+export /** Who can be @-tagged, for the comment boxes deep in the review screen. */
+const PeopleCtx = createContext<MentionPerson[]>([]);
+
+type ReviewProps = {
+  /** Who can be @-tagged in comments. */
+  people: MentionPerson[];
   clientId: string;
   meId: string;
   /** False for client logins: review, comment and approve only. */
@@ -72,7 +79,7 @@ const typing = (t: EventTarget | null, key: string) => {
   return !!el?.closest?.("input, textarea, select, [contenteditable]");
 };
 
-export function ReviewView({ clientId, meId, isTeam, ideas, edit }: ReviewProps) {
+export function ReviewView({ clientId, meId, isTeam, ideas, edit, people }: ReviewProps) {
   const router = useRouter();
   const v = edit.version;
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -137,6 +144,7 @@ export function ReviewView({ clientId, meId, isTeam, ideas, edit }: ReviewProps)
   const goVersion = (n: number) => router.push(`/c/${clientId}/edits/${edit.id}?v=${n}`, { scroll: false });
 
   return (
+    <PeopleCtx.Provider value={people}>
     <>
       <header className="header review-header">
         <div className="header-row">
@@ -312,6 +320,7 @@ export function ReviewView({ clientId, meId, isTeam, ideas, edit }: ReviewProps)
       )}
       {details && <DetailsSheet clientId={clientId} edit={edit} ideas={ideas} onClose={() => setDetails(false)} />}
     </>
+    </PeopleCtx.Provider>
   );
 }
 
@@ -535,7 +544,7 @@ function Player({
               type="button"
               className={`marker ${c.resolved ? "done" : ""}`}
               style={{ left: pct(c.timeSec ?? 0) }}
-              title={`${fmtTime(c.timeSec)} · ${c.user?.name ?? "Someone"}: ${c.body.slice(0, 80)}`}
+              title={`${fmtTime(c.timeSec)} · ${c.user?.name ?? "Someone"}: ${plainMentions(c.body).slice(0, 80)}`}
               aria-label={`Comment at ${fmtTime(c.timeSec)}`}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
@@ -687,6 +696,8 @@ function Comments({
   undoDraft: () => void;
 }) {
   const [body, setBody] = useState("");
+  const box = useRef<MentionBoxHandle>(null);
+  const people = useContext(PeopleCtx);
   const [pinTime, setPinTime] = useState(true);
   const [internal, setInternal] = useState(false);
   const [at, setAt] = useState<number | null>(null);
@@ -715,18 +726,19 @@ function Comments({
   };
 
   const submit = () => {
-    if (!body.trim()) return;
+    const text = box.current?.value().trim();
+    if (!text) return;
     post.run(
       () =>
         addComment(versionId, {
-          body,
+          body: text,
           timeSec: pinTime || drawing ? stamp : null,
           parentId: null,
           annotation: drawing ? draft : null,
           internal: isTeam && internal,
         }),
       () => {
-        setBody("");
+        box.current?.clear();
         setInternal(false);
         setAt(null);
         setTool(null);
@@ -754,20 +766,17 @@ function Comments({
         }}
       >
         <label className="sr-only" htmlFor="new-comment">New comment</label>
-        <textarea
+        <MentionBox
+          ref={box}
           id="new-comment"
-          className="textarea"
-          rows={2}
-          value={body}
-          placeholder={internal ? "Team-only note (the client won't see this)…" : "Leave a comment…"}
+          people={internal ? people.filter((p) => !p.isClient) : people}
+          placeholder={internal ? "Team-only note (the client won't see this)… Type @ to tag" : "Leave a comment… Type @ to tag someone"}
           onFocus={() => {
             pause();
             if (!drawing) setAt(currentTime());
           }}
-          onChange={(e) => setBody(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
-          }}
+          onTextChange={setBody}
+          onSubmit={submit}
         />
         <div className="draw-tools" role="group" aria-label="Draw on the frame">
           <button type="button" className="chip" aria-pressed={tool === "arrow"} onClick={() => pickTool("arrow")}>
@@ -842,16 +851,20 @@ function Thread({
 }) {
   const [replying, setReplying] = useState(false);
   const [reply, setReply] = useState("");
+  const box = useRef<MentionBoxHandle>(null);
+  const people = useContext(PeopleCtx);
   const act = useRun();
-  const send = () =>
-    reply.trim() &&
+  const send = () => {
+    const text = box.current?.value().trim();
+    if (!text) return;
     act.run(
-      () => addComment(versionId, { body: reply, timeSec: null, parentId: c.id }),
+      () => addComment(versionId, { body: text, timeSec: null, parentId: c.id }),
       () => {
-        setReply("");
+        box.current?.clear();
         setReplying(false);
       },
     );
+  };
 
   return (
     <article id={`c-${c.id}`} className={`thread ${c.resolved ? "resolved" : ""} ${active ? "active" : ""} ${c.internal ? "internal" : ""}`}>
@@ -871,17 +884,15 @@ function Thread({
           }}
         >
           <label className="sr-only" htmlFor={`reply-${c.id}`}>Reply</label>
-          <textarea
+          <MentionBox
+            ref={box}
             id={`reply-${c.id}`}
-            className="textarea"
-            rows={2}
+            people={c.internal ? people.filter((p) => !p.isClient) : people}
             autoFocus
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
-              if (e.key === "Escape") setReplying(false);
-            }}
+            placeholder="Reply… Type @ to tag someone"
+            onTextChange={setReply}
+            onSubmit={send}
+            onEscape={() => setReplying(false)}
           />
           <div className="row" style={{ marginTop: 6 }}>
             <button type="submit" className="btn btn-primary" disabled={act.pending || !reply.trim()}>Reply</button>
@@ -928,7 +939,7 @@ function CommentBody({ c, meId, onSeek }: { c: Comment; meId: string; onSeek?: (
               <ArrowGlyph /> Drawing
             </button>
           ) : null}{" "}
-          {c.body}
+          <MentionText body={c.body} meId={meId} />
         </div>
       </div>
     </div>

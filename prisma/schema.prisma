@@ -223,14 +223,19 @@ model Vote {
 model Comment {
   id        String   @id @default(cuid())
   ideaId    String
+  /// Set on a reply: the comment that starts the thread.
+  parentId  String?
   userId    String
+  /// May hold @-tags as @[Name](userId), see src/lib/mentions.ts.
   body      String
   /// Team-only note, never shown to client logins.
   internal  Boolean  @default(false)
   createdAt DateTime @default(now())
 
-  idea Idea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idea    Idea      @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
 
   @@index([ideaId, createdAt])
 }

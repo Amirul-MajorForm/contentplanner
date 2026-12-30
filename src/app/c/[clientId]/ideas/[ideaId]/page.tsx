@@ -5,7 +5,7 @@ import type { Critique } from "@/lib/mcif";
 import type { IdeaBrief } from "@/app/actions";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { getIdea, listTeam } from "@/lib/ideas";
+import { getIdea, listTeam, mentionPeople } from "@/lib/ideas";
 import { db } from "@/lib/db";
 import { listEdits } from "@/lib/edits";
 import { storageMode } from "@/lib/storage";
@@ -81,6 +81,7 @@ export default async function IdeaPage({
       : [],
     comments: idea.comments.map((c) => ({
       id: c.id,
+      parentId: c.parentId,
       body: c.body,
       internal: c.internal,
       createdAt: c.createdAt.toISOString(),
@@ -88,5 +89,5 @@ export default async function IdeaPage({
     })),
   };
   const tab = sp.tab === "shots" || sp.tab === "cuts" ? sp.tab : "brief";
-  return <IdeaDetailView idea={detail} team={team} initialTab={tab} viewer={{ id: user.id, isTeam: user.isTeam }} />;
+  return <IdeaDetailView idea={detail} team={team} people={await mentionPeople(idea.clientId)} initialTab={tab} viewer={{ id: user.id, isTeam: user.isTeam }} />;
 }

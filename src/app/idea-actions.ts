@@ -30,6 +30,7 @@ export async function setIdeaShared(ideaId: string, shared: boolean): Promise<Ac
 const CommentZ = z.object({
   body: z.string().trim().min(1, "Write a comment").max(4000),
   internal: z.boolean().optional(),
+  parentId: z.string().nullish(),
 });
 
 export async function addIdeaComment(ideaId: string, input: z.input<typeof CommentZ>): Promise<ActionResult> {
@@ -37,9 +38,16 @@ export async function addIdeaComment(ideaId: string, input: z.input<typeof Comme
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Check the comment" };
   const { user, idea } = await visibleIdea(ideaId);
   if (!idea) return NO_ACCESS;
-  await db.comment.create({
-    data: { ideaId, userId: user.id, body: p.data.body, internal: user.isTeam && Boolean(p.data.internal) },
-  });
+  let internal = user.isTeam && Boolean(p.data.internal);
+  let parentId: string | null = null;
+  if (p.data.parentId) {
+    // A reply joins the thread's first comment and takes its visibility (team-only stays team-only).
+    const parent = await db.comment.findUnique({ where: { id: p.data.parentId }, select: { id: true, ideaId: true, parentId: true, internal: true } });
+    if (!parent || parent.ideaId !== ideaId || (parent.internal && !user.isTeam)) return { ok: false, error: "That comment no longer exists" };
+    parentId = parent.parentId ?? parent.id;
+    internal = parent.internal;
+  }
+  await db.comment.create({ data: { ideaId, userId: user.id, body: p.data.body, internal, parentId } });
   await db.idea.update({ where: { id: ideaId }, data: { updatedAt: new Date() } });
   revalidate(idea.clientId);
   return { ok: true };

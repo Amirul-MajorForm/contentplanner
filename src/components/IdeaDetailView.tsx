@@ -17,6 +17,7 @@ import { EditCards, type EditCardData } from "./edits/EditsView";
 import { UploadSheet } from "./edits/UploadSheet";
 import { IdeaCritic } from "./IdeaCritic";
 import type { Critique } from "@/lib/mcif";
+import type { MentionPerson } from "@/lib/mentions";
 import { BriefDetails, DecisionCard, IdeaComments, ShareCard, type IdeaComment } from "./IdeaCollab";
 import {
   DASH,
@@ -87,10 +88,13 @@ export function IdeaDetailView({
   team,
   initialTab,
   viewer,
+  people,
 }: {
   idea: DetailIdea;
   team: { id: string; name: string }[];
   initialTab: Tab;
+  /** Who can be @-tagged in comments. */
+  people: MentionPerson[];
   /** Client logins get a read-only brief with approve / request changes. */
   viewer: { id: string; isTeam: boolean };
 }) {
@@ -415,7 +419,7 @@ export function IdeaDetailView({
           </div>
         )}
 
-        {tab !== "cuts" && <IdeaComments ideaId={idea.id} comments={idea.comments} viewer={viewer} shared={idea.sharedWithClient} />}
+        {tab !== "cuts" && <IdeaComments ideaId={idea.id} comments={idea.comments} viewer={viewer} shared={idea.sharedWithClient} people={people} />}
 
         {tab === "cuts" && (
           <div id="panel-cuts" role="tabpanel" style={{ display: "contents" }}>

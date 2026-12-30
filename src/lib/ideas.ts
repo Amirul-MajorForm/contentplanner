@@ -103,6 +103,22 @@ export async function listClients() {
   return db.client.findMany({ where: { archived: false }, orderBy: { createdAt: "asc" } });
 }
 
+/** Who can be tagged in a brand's comments: the team, then the brand's client logins. */
+export async function mentionPeople(clientId: string) {
+  const rows = await db.user.findMany({
+    where: {
+      disabled: false,
+      NOT: { email: { endsWith: "@team.local" } },
+      OR: [{ role: { in: ["admin", "member"] } }, { role: "client", clientId }],
+    },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, role: true },
+  });
+  return rows
+    .map((u) => ({ id: u.id, name: u.name, isClient: u.role === "client" }))
+    .sort((a, b) => Number(a.isClient) - Number(b.isClient));
+}
+
 /** Team members who can own an idea (no client logins). */
 export async function listTeam() {
   return db.user.findMany({

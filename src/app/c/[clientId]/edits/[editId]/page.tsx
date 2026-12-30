@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { mentionPeople } from "@/lib/ideas";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getEditForReview } from "@/lib/edits";
@@ -27,5 +28,5 @@ export default async function EditReviewPage({
     orderBy: { updatedAt: "desc" },
     select: { id: true, title: true },
   });
-  return <ReviewView clientId={clientId} meId={user.id} isTeam={user.isTeam} ideas={ideas} edit={edit} />;
+  return <ReviewView clientId={clientId} meId={user.id} isTeam={user.isTeam} ideas={ideas} edit={edit} people={await mentionPeople(clientId)} />;
 }
