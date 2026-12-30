@@ -10,6 +10,7 @@ const TYPES: Record<string, string> = {
   png: "image/png",
   webp: "image/webp",
   svg: "image/svg+xml",
+  pdf: "application/pdf",
   webm: "video/webm",
   mov: "video/quicktime",
   mp4: "video/mp4",

@@ -2381,3 +2381,19 @@ select.shots-input { cursor: pointer; }
 .ic-thread:target, .ic-reply:target, .thread:target { animation: cmt-flash 2.4s ease; }
 @keyframes cmt-flash { 0%, 40% { background: color-mix(in srgb, var(--accent) 14%, transparent); } 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .ic-thread:target, .ic-reply:target, .thread:target { animation: none; outline: 2px solid var(--accent); } }
+
+/* ---------- Brand deck PDFs ---------- */
+.brand-decks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.brand-deck { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.brand-deck[aria-busy="true"] { opacity: .6; }
+.brand-deck-icon {
+  flex: none; display: grid; place-items: center; gap: 1px; width: 44px; height: 52px; border-radius: 10px;
+  background: color-mix(in srgb, var(--bad) 10%, var(--surface)); color: var(--bad); text-decoration: none;
+}
+.brand-deck-icon span { font-size: 9.5px; font-weight: 700; letter-spacing: .06em; }
+.brand-deck-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.brand-deck-name { font: inherit; font-weight: 600; font-size: 14.5px; color: var(--text-primary); border: 1px solid transparent; border-radius: 8px; padding: 3px 6px; margin-left: -6px; background: transparent; min-width: 0; }
+.brand-deck-name:hover { border-color: var(--border); }
+.brand-deck-name:focus { outline: none; border-color: var(--accent); background: var(--surface); }
+.brand-deck .note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 560px) { .brand-deck .btn { display: none; } }

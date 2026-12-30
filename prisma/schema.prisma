@@ -103,6 +103,7 @@ model User {
   shotChanges       ShotChange[]      @relation("ShotChanger")
   notifications     Notification[]    @relation("NotificationsFor")
   notificationsSent Notification[]    @relation("NotificationsBy")
+  brandDecks        BrandDeck[]       @relation("BrandDeckUploader")
 }
 
 model Client {
@@ -679,6 +680,22 @@ model BrandKit {
 
   client Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
   logos  BrandLogo[]
+  decks  BrandDeck[]
+}
+
+/// A brand deck or guidelines PDF, uploaded by the team or the client.
+model BrandDeck {
+  id           String   @id @default(cuid())
+  kitId        String
+  key          String
+  name         String
+  sizeBytes    Int
+  uploaded     Boolean  @default(false)
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  kit        BrandKit @relation(fields: [kitId], references: [id], onDelete: Cascade)
+  uploadedBy User?    @relation("BrandDeckUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
 }
 
 model BrandLogo {

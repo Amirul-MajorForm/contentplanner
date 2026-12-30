@@ -120,3 +120,68 @@ export async function deleteLogo(logoId: string): Promise<ActionResult> {
   return { ok: true };
 }
 
+
+const MAX_DECK_BYTES = 50 * 1024 * 1024;
+const DeckStartZ = z.object({ name: z.string().trim().max(160), type: z.string(), size: z.number().int().positive() });
+
+/** Anyone on the brand can add a brand deck or guidelines PDF. */
+export async function startDeckUpload(
+  clientId: string,
+  input: z.input<typeof DeckStartZ>,
+): Promise<ActionResult<{ deckId: string; target: { direct: string | null; proxy: string } }>> {
+  const user = await access(clientId);
+  if (!user) return NO_ACCESS;
+  if (storageMode() === "off") return { ok: false, error: "File storage isn't set up yet" };
+  const p = DeckStartZ.safeParse(input);
+  if (!p.success) return { ok: false, error: "That file couldn't be read" };
+  if (p.data.type !== "application/pdf" && !/\.pdf$/i.test(p.data.name)) return { ok: false, error: "Brand decks need to be a PDF" };
+  if (p.data.size > MAX_DECK_BYTES) return { ok: false, error: "Keep PDFs under 50MB" };
+  const kit = await kitFor(clientId);
+  if ((await db.brandDeck.count({ where: { kitId: kit.id, uploaded: true } })) >= 10) return { ok: false, error: "That's 10 PDFs. Remove one first." };
+  const key = `brand/${clientId}/deck-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.pdf`;
+  const name = p.data.name.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").trim() || "Brand deck";
+  const deck = await db.brandDeck.create({ data: { kitId: kit.id, key, name: name.slice(0, 120), sizeBytes: p.data.size, uploadedById: user.id } });
+  const target = await uploadTarget(key, "application/pdf");
+  if (!(await ensureBucketCors((await headers()).get("origin")))) target.direct = null;
+  return { ok: true, data: { deckId: deck.id, target } };
+}
+
+async function deckAccess(deckId: string) {
+  const deck = await db.brandDeck.findUnique({ where: { id: deckId }, include: { kit: { select: { clientId: true } } } });
+  if (!deck) return null;
+  const user = await access(deck.kit.clientId);
+  return user ? deck : null;
+}
+
+export async function finishDeckUpload(deckId: string): Promise<ActionResult> {
+  const deck = await deckAccess(deckId);
+  if (!deck) return NO_ACCESS;
+  const size = await objectSize(deck.key);
+  if (size == null) {
+    await db.brandDeck.delete({ where: { id: deck.id } });
+    return { ok: false, error: "The file didn't arrive. Try again." };
+  }
+  await db.brandDeck.update({ where: { id: deck.id }, data: { uploaded: true, sizeBytes: size } });
+  await db.brandKit.update({ where: { id: deck.kitId }, data: { updatedById: (await requireUser()).id } });
+  revalidate(deck.kit.clientId);
+  return { ok: true };
+}
+
+export async function renameDeck(deckId: string, name: string): Promise<ActionResult> {
+  const deck = await deckAccess(deckId);
+  if (!deck) return NO_ACCESS;
+  const n = name.trim().slice(0, 120);
+  if (!n) return { ok: false, error: "Give the PDF a name" };
+  await db.brandDeck.update({ where: { id: deck.id }, data: { name: n } });
+  revalidate(deck.kit.clientId);
+  return { ok: true };
+}
+
+export async function deleteDeck(deckId: string): Promise<ActionResult> {
+  const deck = await deckAccess(deckId);
+  if (!deck) return NO_ACCESS;
+  await db.brandDeck.delete({ where: { id: deck.id } });
+  await deleteObject(deck.key).catch(() => {});
+  revalidate(deck.kit.clientId);
+  return { ok: true };
+}

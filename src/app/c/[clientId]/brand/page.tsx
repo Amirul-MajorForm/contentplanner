@@ -13,7 +13,13 @@ export default async function BrandPage({ params }: { params: Promise<{ clientId
   if (!canSeeClient(user, clientId)) notFound();
   const client = await db.client.findUnique({
     where: { id: clientId },
-    select: { name: true, color: true, editOnly: true, brandKit: { include: { logos: { where: { uploaded: true }, orderBy: { createdAt: "asc" } } } } },
+    select: { name: true, color: true, editOnly: true, brandKit: {
+        include: {
+          logos: { where: { uploaded: true }, orderBy: { createdAt: "asc" } },
+          decks: { where: { uploaded: true }, orderBy: { createdAt: "asc" }, include: { uploadedBy: { select: { name: true } } } },
+        },
+      },
+    },
   });
   if (!client) notFound();
   const k = client.brandKit;
@@ -34,6 +40,14 @@ export default async function BrandPage({ params }: { params: Promise<{ clientId
         notes: k?.notes ?? "",
         updatedAt: k?.updatedById ? k.updatedAt.toISOString() : null,
         updatedBy: by?.name ?? null,
+        decks: (k?.decks ?? []).map((d) => ({
+          id: d.id,
+          name: d.name,
+          size: d.sizeBytes,
+          url: sameOriginUrl(d.key),
+          by: d.uploadedBy?.name ?? null,
+          at: d.createdAt.toISOString(),
+        })),
         logos: (k?.logos ?? []).map((l) => ({ id: l.id, name: l.name, bg: l.bg, url: sameOriginUrl(l.key), ext: l.key.slice(l.key.lastIndexOf(".") + 1) })),
       }}
     />

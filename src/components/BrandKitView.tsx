@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { setClientColor, setClientEditOnly } from "@/app/client-actions";
 import { CLIENT_COLORS, isHex } from "@/lib/constants";
-import { deleteLogo, finishLogoUpload, saveBrandKit, startLogoUpload, updateLogo } from "@/app/brand-actions";
+import { deleteDeck, deleteLogo, finishDeckUpload, finishLogoUpload, renameDeck, saveBrandKit, startDeckUpload, startLogoUpload, updateLogo } from "@/app/brand-actions";
 import { COLOR_ROLES, FONT_ROLES, emptyVoice, type BrandColor, type BrandFont, type BrandVoice } from "@/lib/brand";
 import { fmtAge } from "@/lib/dates";
 import { Icon } from "./Icon";
@@ -13,6 +13,7 @@ import { useToast } from "./Toast";
 import { useRun } from "./strategy/common";
 
 export type LogoItem = { id: string; name: string; bg: string; url: string; ext: string };
+export type DeckItem = { id: string; name: string; size: number; url: string; by: string | null; at: string };
 export type KitData = {
   colors: BrandColor[];
   fonts: BrandFont[];
@@ -21,6 +22,7 @@ export type KitData = {
   guideUrl: string;
   notes: string;
   logos: LogoItem[];
+  decks: DeckItem[];
   updatedAt: string | null;
   updatedBy: string | null;
 };
@@ -40,16 +42,16 @@ export function BrandKitView({
   appColor?: string | null;
   editOnly?: boolean;
 }) {
-  const empty = !kit.logos.length && !kit.colors.length && !kit.fonts.length && !kit.voice.tone && !kit.voice.weAvoid;
+  const empty = !kit.logos.length && !kit.decks.length && !kit.colors.length && !kit.fonts.length && !kit.voice.tone && !kit.voice.weAvoid;
   return (
     <>
       <PageHeader
         title="Brand kit"
         sub={`${clientName} · logos, colours, fonts and voice in one place${kit.updatedAt ? ` · updated ${fmtAge(kit.updatedAt)}${kit.updatedBy ? ` by ${kit.updatedBy}` : ""}` : ""}`}
         action={
-          kit.guideUrl ? (
-            <a className="btn" href={kit.guideUrl} target="_blank" rel="noopener noreferrer">
-              <Icon name="external" size={15} /> Brand guidelines
+          kit.guideUrl || kit.decks.length ? (
+            <a className="btn" href={kit.guideUrl || kit.decks[0].url} target="_blank" rel="noopener noreferrer">
+              <Icon name="external" size={15} /> {kit.guideUrl ? "Brand guidelines" : "Brand deck"}
             </a>
           ) : null
         }
@@ -63,6 +65,7 @@ export function BrandKitView({
         {editOnly !== undefined && <Workflow clientId={clientId} clientName={clientName} editOnly={editOnly} />}
         {appColor !== undefined && <AppColor clientId={clientId} color={appColor} />}
         <Logos clientId={clientId} logos={kit.logos} />
+        <Decks clientId={clientId} decks={kit.decks} />
         <Colors clientId={clientId} colors={kit.colors} />
         <Fonts clientId={clientId} fonts={kit.fonts} />
         <Voice clientId={clientId} voice={kit.voice} />
@@ -221,6 +224,150 @@ function Logos({ clientId, logos }: { clientId: string; logos: LogoItem[] }) {
         </div>
       )}
     </section>
+  );
+}
+
+const fmtSize = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+
+/** Brand deck and guidelines PDFs. Anyone on the brand can add, rename or remove them. */
+function Decks({ clientId, decks }: { clientId: string; decks: DeckItem[] }) {
+  const [busy, setBusy] = useState(0);
+  const [over, setOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const toast = useToast();
+  const router = useRouter();
+
+  const upload = async (files: File[]) => {
+    const ok = files.filter(isPdf);
+    if (ok.length < files.length) toast("Brand decks need to be a PDF", "error");
+    if (!ok.length) return;
+    setBusy(ok.length);
+    let done = 0;
+    for (const f of ok) {
+      try {
+        const start = await startDeckUpload(clientId, { name: f.name, type: f.type || "application/pdf", size: f.size });
+        if (!start.ok) {
+          toast(start.error, "error");
+          continue;
+        }
+        await put(start.data!.target, new File([f], f.name, { type: "application/pdf" }));
+        const fin = await finishDeckUpload(start.data!.deckId);
+        if (!fin.ok) toast(fin.error, "error");
+        else done++;
+      } catch {
+        toast(`${f.name} didn't upload. Try again.`, "error");
+      } finally {
+        setBusy((n) => n - 1);
+      }
+    }
+    if (done) toast(done === 1 ? "PDF added" : `${done} PDFs added`);
+    router.refresh();
+  };
+
+  return (
+    <section
+      className={`card brand-sec${over ? " drop-over" : ""}`}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setOver(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        upload(Array.from(e.dataTransfer.files));
+      }}
+    >
+      <div className="brand-sec-head">
+        <div>
+          <h2>Brand deck</h2>
+          <p className="note">The brand deck or guidelines as a PDF, up to 50MB. Drop files anywhere on this card.</p>
+        </div>
+        <button type="button" className="btn btn-sm" disabled={busy > 0} onClick={() => input.current?.click()}>
+          <Icon name="plus" size={14} /> {busy ? `Uploading ${busy}…` : "Upload PDF"}
+        </button>
+        <input
+          ref={input}
+          type="file"
+          accept="application/pdf,.pdf"
+          multiple
+          hidden
+          aria-label="Upload brand deck PDF"
+          onChange={(e) => {
+            upload(Array.from(e.target.files ?? []));
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {decks.length === 0 ? (
+        <button type="button" className="brand-drop" onClick={() => input.current?.click()}>
+          <Icon name="file" size={22} />
+          <span>Drop the brand deck or guidelines PDF here</span>
+        </button>
+      ) : (
+        <ul className="brand-decks">
+          {decks.map((d) => (
+            <DeckRow key={d.id} deck={d} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function DeckRow({ deck: d }: { deck: DeckItem }) {
+  const [name, setName] = useState(d.name);
+  const act = useRun();
+  useEffect(() => setName(d.name), [d.name]);
+  return (
+    <li className="brand-deck" aria-busy={act.pending}>
+      <a className="brand-deck-icon" href={d.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${d.name}`}>
+        <Icon name="file" size={20} />
+        <span>PDF</span>
+      </a>
+      <div className="brand-deck-main">
+        <input
+          className="brand-deck-name"
+          value={name}
+          aria-label="PDF name"
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => {
+            if (name.trim() && name.trim() !== d.name) act.run(() => renameDeck(d.id, name));
+            else setName(d.name);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.key === "Escape") {
+              setName(d.name);
+              e.currentTarget.blur();
+            }
+          }}
+        />
+        <span className="note">
+          {fmtSize(d.size)} · added {fmtAge(d.at).replace(/^Just/, "just")}
+          {d.by ? ` by ${d.by}` : ""}
+        </span>
+      </div>
+      <a className="btn btn-sm" href={d.url} target="_blank" rel="noopener noreferrer">
+        <Icon name="external" size={14} /> Open
+      </a>
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label={`Remove ${d.name}`}
+        title="Remove"
+        onClick={() => {
+          if (confirm(`Remove "${d.name}" from the brand kit?`)) act.run(() => deleteDeck(d.id), undefined, "PDF removed");
+        }}
+      >
+        <Icon name="trash" size={16} />
+      </button>
+    </li>
   );
 }
 
