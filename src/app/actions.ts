@@ -151,7 +151,7 @@ export async function deleteIdea(ideaId: string): Promise<ActionResult> {
   return { ok: true };
 }
 
-const TEXT_FIELDS = ["title", "hook", "keyMessage", "cta", "notes", "shootLocation"] as const;
+const TEXT_FIELDS = ["title", "hook", "keyMessage", "cta", "notes", "shootLocation", "driveNote"] as const;
 const DATE_FIELDS = ["shootDate", "postDate", "voteClosesAt"] as const;
 export type EditableField =
   | (typeof TEXT_FIELDS)[number]
@@ -164,7 +164,7 @@ export type EditableField =
 
 /** Fields a client login may change on an idea they can see. Owner, brand and voting stay with the team. */
 const CLIENT_FIELDS: readonly EditableField[] = [
-  "title", "hook", "keyMessage", "cta", "notes", "shootLocation", "shootDate", "postDate", "format", "platforms", "driveUrl",
+  "title", "hook", "keyMessage", "cta", "notes", "shootLocation", "shootDate", "postDate", "format", "platforms", "driveUrl", "driveNote",
 ];
 
 /** The signed-in user, if they may edit this idea: any team member, or a client login for an idea shared with them or sent by them. */
@@ -237,9 +237,23 @@ export async function addRef(ideaId: string, rawUrl: string, label?: string): Pr
   const ed = await ideaEditor(ideaId);
   if (!ed) return { ok: false, error: "That idea no longer exists" };
   const { user, idea } = ed;
-  await db.ideaRef.create({ data: { ideaId, url: u.data, label: label?.trim() || null } });
+  await db.ideaRef.create({ data: { ideaId, url: u.data, label: label?.trim().slice(0, 500) || null } });
   await log(ideaId, user.id, "ref.added", { url: u.data });
   revalidateIdea(idea.clientId);
+  return { ok: true };
+}
+
+/** Change a reference link or its note (stored as the ref's label). */
+export async function updateRef(refId: string, rawUrl: string, note: string | null): Promise<ActionResult> {
+  const u = UrlZ.safeParse(rawUrl);
+  if (!u.success) return { ok: false, error: "That doesn't look like a link" };
+  const ref = await db.ideaRef.findUnique({ where: { id: refId }, select: { ideaId: true } });
+  if (!ref) return { ok: false, error: "That link no longer exists" };
+  const ed = await ideaEditor(ref.ideaId);
+  if (!ed) return { ok: false, error: "That idea no longer exists" };
+  await db.ideaRef.update({ where: { id: refId }, data: { url: u.data, label: note?.trim().slice(0, 500) || null } });
+  await log(ref.ideaId, ed.user.id, "ref.updated", { url: u.data });
+  revalidateIdea(ed.idea.clientId);
   return { ok: true };
 }
 

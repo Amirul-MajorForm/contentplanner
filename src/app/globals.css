@@ -2323,3 +2323,10 @@ select.shots-input { cursor: pointer; }
 .tile-sub .plat { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .idea-list.tiles .idea-row .meta { white-space: normal; margin-top: auto; padding-right: 30px; }
 .idea-list.tiles .idea-row .shared-tag { display: block; margin: 4px 0 0; }
+
+/* ---------- Links with notes (reference links, Google Drive link) ---------- */
+.link-item { display: flex; flex-direction: column; }
+.link-note { margin: -2px 0 4px 23px; font-size: 13px; line-height: 1.45; color: var(--text-secondary); }
+.link-editor { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-alt); }
+.link-editor .textarea { min-height: 0; resize: vertical; }
+.link-editor-actions { display: flex; justify-content: flex-end; gap: 8px; }

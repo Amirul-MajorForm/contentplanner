@@ -869,7 +869,7 @@ export async function critiqueIdea(ideaId: string): Promise<ActionResult<{ score
       idea.cta ? `CTA: ${idea.cta}` : null,
       idea.notes ? `Notes: ${idea.notes}` : null,
       briefLines.length ? `Brief:\n${briefLines.join("\n")}` : null,
-      idea.refs.length ? `References: ${idea.refs.map((r) => r.label || r.url).join("; ")}` : null,
+      idea.refs.length ? `References: ${idea.refs.map((r) => [r.url, r.label].filter(Boolean).join(": ")).join("; ")}` : null,
       idea.shots.length
         ? `Shotlist:\n${idea.shots.map((x, i) => `${i + 1}. ${x.title}${x.shotType ? ` (${x.shotType})` : ""}${x.notes ? `, VO: ${x.notes}` : ""}`).join("\n")}`
         : null,

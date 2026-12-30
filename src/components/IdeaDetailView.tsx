@@ -29,7 +29,7 @@ import {
   platformsText,
 } from "@/lib/constants";
 import { fmtDay, toDateInput } from "@/lib/dates";
-import { addRef, removeRef, setStage, updateIdeaField, type EditableField } from "@/app/actions";
+import { addRef, updateRef, removeRef, setStage, updateIdeaField, type EditableField } from "@/app/actions";
 import { createCarousel } from "@/app/carousel-actions";
 import { useRouter } from "next/navigation";
 
@@ -50,6 +50,7 @@ export type DetailIdea = {
   shootDate: string | null;
   shootLocation: string | null;
   driveUrl: string | null;
+  driveNote: string | null;
   postDate: string | null;
   refs: { id: string; url: string | null; label: string | null }[];
   shotCount: number;
@@ -286,12 +287,24 @@ export function IdeaDetailView({
               />
               <References
                 refs={idea.refs}
-                onAdd={(url) =>
-                  save({ refs: [...idea.refs, { id: `tmp-${Date.now()}`, url, label: null }] }, () => addRef(idea.id, url))
+                onAdd={(url, note) =>
+                  save({ refs: [...idea.refs, { id: `tmp-${Date.now()}`, url, label: note }] }, () => addRef(idea.id, url, note ?? undefined))
+                }
+                onUpdate={(id, url, note) =>
+                  save({ refs: idea.refs.map((r) => (r.id === id ? { ...r, url, label: note } : r)) }, () => updateRef(id, url, note))
                 }
                 onRemove={(id) => save({ refs: idea.refs.filter((r) => r.id !== id) }, () => removeRef(id))}
               />
-              <DriveLink value={idea.driveUrl} onSave={(v) => saveField("driveUrl", v, { driveUrl: v })} />
+              <DriveLink
+                value={idea.driveUrl}
+                note={idea.driveNote}
+                onSave={(url, note) =>
+                  save({ driveUrl: url, driveNote: note }, async () => {
+                    const r = await updateIdeaField(idea.id, "driveUrl", url);
+                    return r.ok ? updateIdeaField(idea.id, "driveNote", note) : r;
+                  })
+                }
+              />
             </div>
 
             <div className="card brief-grid">
@@ -535,58 +548,132 @@ function BriefText({
   );
 }
 
-/** The idea's Google Drive folder: a link to open, with Change / Remove, or a field to paste one. */
-function DriveLink({ value, onSave }: { value: string | null; onSave: (v: string | null) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value ?? "");
-  const commit = () => {
-    setEditing(false);
-    const next = draft.trim();
-    if (next !== (value ?? "")) onSave(next || null);
+const shortUrl = (u: string) => u.replace(/^https?:\/\/(www\.)?/, "");
+const isDrive = (u: string) => /(^|\.)(drive|docs)\.google\.com/.test(u.replace(/^https?:\/\//, "").split("/")[0]);
+
+/** A link plus an optional note, being added or changed. Enter saves; Escape cancels. */
+function LinkEditor({
+  url: url0,
+  note: note0,
+  placeholder,
+  onSave,
+  onCancel,
+}: {
+  url: string;
+  note: string;
+  placeholder: string;
+  onSave: (url: string, note: string) => void;
+  onCancel: () => void;
+}) {
+  const [url, setUrl] = useState(url0);
+  const [note, setNote] = useState(note0);
+  const submit = () => (url.trim() ? onSave(url.trim(), note.trim()) : onCancel());
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") onCancel();
+    if (e.key === "Enter" && !(e.target instanceof HTMLTextAreaElement && e.shiftKey)) {
+      e.preventDefault();
+      submit();
+    }
   };
   return (
+    <div className="link-editor">
+      <input
+        className="input"
+        type="url"
+        inputMode="url"
+        autoFocus
+        placeholder={placeholder}
+        aria-label="Link"
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
+        onKeyDown={keys}
+      />
+      <textarea
+        className="textarea"
+        rows={2}
+        maxLength={500}
+        placeholder="Note or label (optional), e.g. Use the B-roll from 0:30"
+        aria-label="Note for this link"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        onKeyDown={keys}
+      />
+      <div className="link-editor-actions">
+        <button type="button" className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className="btn btn-primary" onClick={submit} disabled={!url.trim()}>
+          Save
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A saved link: opens in a new tab, its note underneath, with edit and remove buttons. */
+function LinkItem({
+  url,
+  note,
+  drive,
+  pending,
+  onEdit,
+  onRemove,
+}: {
+  url: string;
+  note: string | null;
+  drive?: boolean;
+  pending?: boolean;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="link-item">
+      <div className="ref-row">
+        <Icon name={drive ? "external" : "link"} size={15} />
+        <a href={url} target="_blank" rel="noopener noreferrer" title={url}>
+          {drive && isDrive(url) ? "Open in Google Drive" : shortUrl(url)}
+        </a>
+        <button type="button" className="icon-btn" aria-label={note ? "Edit link and note" : "Edit link or add a note"} title={note ? "Edit" : "Add a note"} onClick={onEdit} disabled={pending}>
+          <Icon name="pencil" size={14} />
+        </button>
+        <button type="button" className="icon-btn" aria-label={`Remove ${shortUrl(url)}`} onClick={onRemove} disabled={pending}>
+          <Icon name="x" size={15} />
+        </button>
+      </div>
+      {note && <div className="link-note pre-wrap">{note}</div>}
+    </div>
+  );
+}
+
+/** The idea's Google Drive folder or file, with an optional note. */
+function DriveLink({
+  value,
+  note,
+  onSave,
+}: {
+  value: string | null;
+  note: string | null;
+  onSave: (url: string | null, note: string | null) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  return (
     <div className="brief-item">
-      <label className="label" htmlFor="f-drive">
-        Google Drive link
-      </label>
+      <span className="label">Google Drive link</span>
       {editing ? (
-        <div style={{ display: "flex", gap: 8 }}>
-          <input
-            id="f-drive"
-            className="input"
-            type="url"
-            inputMode="url"
-            autoFocus
-            placeholder="Paste a Google Drive folder or file link"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") commit();
-              if (e.key === "Escape") {
-                setDraft(value ?? "");
-                setEditing(false);
-              }
-            }}
-          />
-          <button type="button" className="btn" onClick={commit}>
-            Save
-          </button>
-        </div>
+        <LinkEditor
+          url={value ?? ""}
+          note={note ?? ""}
+          placeholder="Paste a Google Drive folder or file link"
+          onCancel={() => setEditing(false)}
+          onSave={(u, n) => {
+            setEditing(false);
+            if (u !== (value ?? "") || n !== (note ?? "")) onSave(u, n || null);
+          }}
+        />
       ) : value ? (
-        <div className="ref-row drive-row">
-          <Icon name="external" size={15} />
-          <a href={value} target="_blank" rel="noopener noreferrer">
-            {/drive\.google\.com|docs\.google\.com/.test(value) ? "Open in Google Drive" : value.replace(/^https?:\/\/(www\.)?/, "")}
-          </a>
-          <button type="button" className="btn-link" onClick={() => { setDraft(value); setEditing(true); }}>
-            Change
-          </button>
-          <button type="button" className="icon-btn" aria-label="Remove Google Drive link" onClick={() => onSave(null)}>
-            <Icon name="x" size={15} />
-          </button>
-        </div>
+        <LinkItem url={value} note={note} drive onEdit={() => setEditing(true)} onRemove={() => onSave(null, null)} />
       ) : (
-        <button id="f-drive" type="button" className="btn-link" style={{ alignSelf: "flex-start" }} onClick={() => { setDraft(""); setEditing(true); }}>
+        <button type="button" className="btn-link" style={{ alignSelf: "flex-start" }} onClick={() => setEditing(true)}>
           + Add Google Drive link
         </button>
       )}
@@ -631,62 +718,57 @@ function BriefDate({ label, value, onSave }: { label: string; value: string | nu
 function References({
   refs,
   onAdd,
+  onUpdate,
   onRemove,
 }: {
   refs: DetailIdea["refs"];
-  onAdd: (url: string) => void;
+  onAdd: (url: string, note: string | null) => void;
+  onUpdate: (id: string, url: string, note: string | null) => void;
   onRemove: (id: string) => void;
 }) {
   const [adding, setAdding] = useState(false);
-  const [url, setUrl] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
   const links = refs.filter((r) => r.url);
-  const submit = () => {
-    if (url.trim()) onAdd(url.trim());
-    setUrl("");
-    setAdding(false);
-  };
   return (
     <div className="brief-item">
       <span className="label">Reference links</span>
       <div className="ref-list">
         {links.length === 0 && !adding && <span className="muted">{DASH}</span>}
-        {links.map((r) => (
-          <div key={r.id} className="ref-row">
-            <Icon name="link" size={15} />
-            <a href={r.url!} target="_blank" rel="noopener noreferrer">
-              {r.label || r.url!.replace(/^https?:\/\/(www\.)?/, "")}
-            </a>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={`Remove ${r.label || r.url}`}
-              onClick={() => onRemove(r.id)}
-              disabled={r.id.startsWith("tmp-")}
-            >
-              <Icon name="x" size={15} />
-            </button>
-          </div>
-        ))}
-        {adding ? (
-          <div style={{ display: "flex", gap: 8 }}>
-            <input
-              className="input"
-              type="url"
-              inputMode="url"
-              autoFocus
+        {links.map((r) =>
+          editing === r.id ? (
+            <LinkEditor
+              key={r.id}
+              url={r.url!}
+              note={r.label ?? ""}
               placeholder="Paste a link"
-              aria-label="Reference link"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submit();
-                if (e.key === "Escape") setAdding(false);
+              onCancel={() => setEditing(null)}
+              onSave={(u, n) => {
+                setEditing(null);
+                if (u !== r.url || n !== (r.label ?? "")) onUpdate(r.id, u, n || null);
               }}
             />
-            <button type="button" className="btn" onClick={submit}>
-              Add
-            </button>
-          </div>
+          ) : (
+            <LinkItem
+              key={r.id}
+              url={r.url!}
+              note={r.label}
+              pending={r.id.startsWith("tmp-")}
+              onEdit={() => setEditing(r.id)}
+              onRemove={() => onRemove(r.id)}
+            />
+          ),
+        )}
+        {adding ? (
+          <LinkEditor
+            url=""
+            note=""
+            placeholder="Paste a link"
+            onCancel={() => setAdding(false)}
+            onSave={(u, n) => {
+              setAdding(false);
+              onAdd(u, n || null);
+            }}
+          />
         ) : (
           <button type="button" className="btn-link" style={{ alignSelf: "flex-start" }} onClick={() => setAdding(true)}>
             + Add link
