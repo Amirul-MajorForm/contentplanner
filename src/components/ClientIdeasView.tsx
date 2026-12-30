@@ -45,7 +45,9 @@ export function ClientIdeasView({ clientId, clientName, ideas }: { clientId: str
               {g.items.map((i) => (
                 <div key={i.id} className="idea-row">
                   <div className="top">
-                    <span className="pill pill-accent">{FORMAT_LABEL[i.format]}</span>
+                    {i.formats.map((f) => (
+                      <span key={f} className="pill pill-accent">{FORMAT_LABEL[f]}</span>
+                    ))}
                     <TagPicker ideaId={i.id} tags={i.tags} />
                     <span className="plat">{platformsText(i.platforms)}</span>
                     {i.fromClient ? (

@@ -30,7 +30,21 @@ export const FORMATS: { id: Format; label: string; plural: string }[] = [
   { id: "carousel", label: "Carousel", plural: "Carousel" },
   { id: "static", label: "Static", plural: "Static" },
 ];
-export const FORMAT_LABEL = Object.fromEntries(FORMATS.map((f) => [f.id, f.label])) as Record<Format, string>;
+export const FORMAT_LABEL = { ...Object.fromEntries(FORMATS.map((f) => [f.id, f.label])), video: "Video" } as Record<Format, string>;
+
+/** What an idea can be made as; pick any that apply. (Strategy premises keep FORMATS.) */
+export const IDEA_FORMATS: { id: Format; label: string; plural: string }[] = [
+  { id: "video", label: "Video", plural: "Video" },
+  { id: "static", label: "Static", plural: "Static" },
+  { id: "carousel", label: "Carousel", plural: "Carousel" },
+];
+/** Reels and TikToks are both "Video" on an idea. */
+export const toIdeaFormat = (f: Format): Format => (f === "reel" || f === "tiktok" ? "video" : f);
+/** An idea's formats in picker order, falling back to its single format for older rows. */
+export function ideaFormats(i: { format: Format; formats?: Format[] }): Format[] {
+  const set = new Set((i.formats?.length ? i.formats : [i.format]).map(toIdeaFormat));
+  return IDEA_FORMATS.map((f) => f.id).filter((f) => set.has(f));
+}
 
 export const PLATFORMS: { id: Platform; label: string }[] = [
   { id: "ig", label: "IG" },
@@ -38,6 +52,8 @@ export const PLATFORMS: { id: Platform; label: string }[] = [
   { id: "fb", label: "FB" },
   { id: "yt_shorts", label: "YouTube Shorts" },
 ];
+/** Platforms offered on ideas. FB and YouTube Shorts still show on an idea that already has them. */
+export const IDEA_PLATFORMS: Platform[] = ["ig", "tiktok"];
 export const PLATFORM_LABEL = Object.fromEntries(PLATFORMS.map((p) => [p.id, p.label])) as Record<Platform, string>;
 
 export function platformsText(p: Platform[]) {

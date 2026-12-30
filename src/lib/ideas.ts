@@ -1,4 +1,5 @@
 import "server-only";
+import { ideaFormats } from "./constants";
 import type { ShotChangeItem } from "./shots";
 import type { Format, Platform, Stage } from "@prisma/client";
 import { db } from "./db";
@@ -8,6 +9,8 @@ export type IdeaListItem = {
   id: string;
   title: string;
   format: Format;
+  /** All the formats this idea is made in, in picker order. */
+  formats: Format[];
   platforms: Platform[];
   stage: Stage;
   ownerName: string | null;
@@ -39,7 +42,7 @@ export async function listIdeas(clientId: string, forClient = false): Promise<Id
     select: {
       id: true, title: true, format: true, platforms: true, stage: true, notes: true,
       createdAt: true, voteClosesAt: true, shootDate: true, postDate: true, sharedWithClient: true, clientDecision: true, hook: true,
-      fromClient: true, requestType: true, dueDate: true, critiqueScore: true, tags: true,
+      fromClient: true, requestType: true, dueDate: true, critiqueScore: true, tags: true, formats: true,
       owner: { select: { name: true } },
       votes: { select: { value: true } },
       _count: { select: { comments: forClient ? { where: { internal: false } } : true, refs: true } },
@@ -49,6 +52,7 @@ export async function listIdeas(clientId: string, forClient = false): Promise<Id
     id: r.id,
     title: r.title,
     format: r.format,
+    formats: ideaFormats(r),
     platforms: r.platforms,
     stage: r.stage,
     notes: r.notes,

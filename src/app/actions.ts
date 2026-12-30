@@ -7,10 +7,11 @@ import { db } from "@/lib/db";
 import { canSeeClient, requireTeam, requireUser } from "@/lib/auth";
 import { fromDateInput } from "@/lib/dates";
 import { parseBriefShots } from "@/lib/shots";
+import { ideaFormats, toIdeaFormat } from "@/lib/constants";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
-const FormatZ = z.enum(["reel", "tiktok", "carousel", "static"]);
+const FormatZ = z.enum(["reel", "tiktok", "carousel", "static", "video"]);
 const PlatformZ = z.enum(["ig", "tiktok", "fb", "yt_shorts"]);
 const StageZ = z.enum(["idea", "shortlist", "confirmed", "posted", "archived"]);
 const UrlZ = z
@@ -32,7 +33,8 @@ const CreateIdeaZ = z.object({
   title: z.string().trim().min(1, "Give it a title").max(200),
   clientId: z.string().min(1),
   requestType: z.enum(["edit", "idea"]).default("idea"),
-  format: FormatZ,
+  format: FormatZ.optional(),
+  formats: z.array(FormatZ).max(5).optional(),
   platforms: z.array(PlatformZ).max(4),
   aspect: z.enum(["9:16", "4:5", "1:1", "16:9", ""]).optional().default(""),
   objective: Txt(2000),
@@ -103,7 +105,10 @@ export async function createIdea(input: z.input<typeof CreateIdeaZ>): Promise<Ac
     data: {
       title: d.title,
       clientId: d.clientId,
-      format: d.format,
+      ...(() => {
+        const formats = ideaFormats({ format: d.format ?? "video", formats: d.formats });
+        return { format: formats[0] ?? "video", formats: formats.length ? formats : ["video" as const] };
+      })(),
       platforms: d.platforms,
       requestType: d.requestType,
       aspect: d.aspect || null,
@@ -160,11 +165,12 @@ export type EditableField =
   | "format"
   | "platforms"
   | "clientId"
-  | "driveUrl";
+  | "driveUrl"
+  | "formats";
 
 /** Fields a client login may change on an idea they can see. Owner, brand and voting stay with the team. */
 const CLIENT_FIELDS: readonly EditableField[] = [
-  "title", "hook", "keyMessage", "cta", "notes", "shootLocation", "shootDate", "postDate", "format", "platforms", "driveUrl", "driveNote",
+  "title", "hook", "keyMessage", "cta", "notes", "shootLocation", "shootDate", "postDate", "format", "formats", "platforms", "driveUrl", "driveNote",
 ];
 
 /** The signed-in user, if they may edit this idea: any team member, or a client login for an idea shared with them or sent by them. */
@@ -211,7 +217,13 @@ export async function updateIdeaField(ideaId: string, field: EditableField, valu
   } else if (field === "format") {
     const f = FormatZ.safeParse(value);
     if (!f.success) return { ok: false, error: "Unknown format" };
-    data = { format: f.data };
+    data = { format: toIdeaFormat(f.data), formats: [toIdeaFormat(f.data)] };
+  } else if (field === "formats") {
+    const f = z.array(FormatZ).safeParse(value);
+    if (!f.success) return { ok: false, error: "Unknown format" };
+    const formats = ideaFormats({ format: "video", formats: f.data });
+    if (!formats.length) return { ok: false, error: "Pick at least one format" };
+    data = { formats, format: formats[0] };
   } else if (field === "platforms") {
     const p = z.array(PlatformZ).safeParse(value);
     if (!p.success) return { ok: false, error: "Unknown platform" };

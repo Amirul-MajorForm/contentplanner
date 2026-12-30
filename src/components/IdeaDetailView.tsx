@@ -20,7 +20,8 @@ import type { Critique } from "@/lib/mcif";
 import { BriefDetails, DecisionCard, IdeaComments, ShareCard, type IdeaComment } from "./IdeaCollab";
 import {
   DASH,
-  FORMATS,
+  IDEA_FORMATS,
+  IDEA_PLATFORMS,
   FORMAT_LABEL,
   PLATFORMS,
   STAGES,
@@ -39,6 +40,7 @@ export type DetailIdea = {
   clientId: string;
   title: string;
   format: Format;
+  formats: Format[];
   platforms: Platform[];
   stage: Stage;
   ownerId: string | null;
@@ -162,7 +164,7 @@ export function IdeaDetailView({
               )}
               <TagPicker ideaId={idea.id} tags={idea.tags} />
               <span>
-                {FORMAT_LABEL[idea.format]} · {platformsText(idea.platforms)}
+                {idea.formats.map((f) => FORMAT_LABEL[f]).join(" + ")} · {platformsText(idea.platforms)}
                 {isTeam ? ` · Owner ${idea.ownerName ?? DASH}` : ""}
               </span>
             </div>
@@ -245,7 +247,7 @@ export function IdeaDetailView({
               </div>
             </div>
 
-            {(idea.format === "carousel" || idea.carousels.length > 0) && <CarouselCard idea={idea} />}
+            {(idea.formats.includes("carousel") || idea.carousels.length > 0) && <CarouselCard idea={idea} />}
           </div>
         )}
         {/* The brief itself: team and client both edit it (clients can't change the owner). */}
@@ -350,28 +352,36 @@ export function IdeaDetailView({
             <div className="card brief-list">
               <div className="brief-item">
                 <span className="label" id="fmt-label">
-                  Format
+                  Format <span className="note">Pick all that apply</span>
                 </span>
                 <div className="chips wrap" role="group" aria-labelledby="fmt-label">
-                  {FORMATS.map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      className="chip"
-                      aria-pressed={idea.format === f.id}
-                      onClick={() => idea.format !== f.id && saveField("format", f.id, { format: f.id })}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
+                  {IDEA_FORMATS.map((f) => {
+                    const on = idea.formats.includes(f.id);
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        className="chip"
+                        aria-pressed={on}
+                        onClick={() => {
+                          const picked = on ? idea.formats.filter((x) => x !== f.id) : [...idea.formats, f.id];
+                          if (!picked.length) return toast("An idea needs at least one format", "error");
+                          const next = IDEA_FORMATS.map((x) => x.id).filter((x) => picked.includes(x));
+                          save({ formats: next, format: next[0] }, () => updateIdeaField(idea.id, "formats", next));
+                        }}
+                      >
+                        {f.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
               <div className="brief-item">
                 <span className="label" id="plat-label">
-                  Platforms
+                  Platforms <span className="note">Pick all that apply</span>
                 </span>
                 <div className="chips wrap" role="group" aria-labelledby="plat-label">
-                  {PLATFORMS.map((p) => {
+                  {PLATFORMS.filter((p) => IDEA_PLATFORMS.includes(p.id) || idea.platforms.includes(p.id)).map((p) => {
                     const on = idea.platforms.includes(p.id);
                     return (
                       <button

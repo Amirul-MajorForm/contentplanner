@@ -6,7 +6,7 @@ import { IdeasView } from "@/components/IdeasView";
 import { ClientIdeasView } from "@/components/ClientIdeasView";
 
 const STAGES: Stage[] = ["idea", "shortlist", "confirmed", "posted", "archived"];
-const FORMATS: Format[] = ["reel", "tiktok", "carousel", "static"];
+const FORMATS: Format[] = ["video", "static", "carousel"];
 
 export default async function IdeasPage({
   params,

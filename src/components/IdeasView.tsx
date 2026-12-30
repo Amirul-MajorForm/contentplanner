@@ -14,7 +14,7 @@ import { setStage as saveStage } from "@/app/actions";
 import { useShell } from "./Shell";
 import type { IdeaListItem } from "@/lib/ideas";
 import { premiseBand } from "@/lib/mcif";
-import { DASH, FORMATS, FORMAT_LABEL, STAGES, STAGE_LABEL, platformsText } from "@/lib/constants";
+import { DASH, IDEA_FORMATS, FORMAT_LABEL, STAGES, STAGE_LABEL, platformsText } from "@/lib/constants";
 import { daysFromToday, fmtAge, fmtDay, monthName } from "@/lib/dates";
 
 type Props = {
@@ -122,10 +122,10 @@ export function IdeasView({ ideas: allIdeas, initialStage, initialFormat, initia
   const inStage = matching.filter((i) => i.stage === stage);
   const formatCounts = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const i of inStage) c[i.format] = (c[i.format] ?? 0) + 1;
+    for (const i of inStage) for (const f of i.formats) c[f] = (c[f] ?? 0) + 1;
     return c;
   }, [inStage]);
-  const byFormat = format === "all" ? inStage : inStage.filter((i) => i.format === format);
+  const byFormat = format === "all" ? inStage : inStage.filter((i) => i.formats.includes(format));
   const tagOptions = client.ideaTags ?? [];
   const tagCounts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -265,7 +265,7 @@ export function IdeasView({ ideas: allIdeas, initialStage, initialFormat, initia
             <button type="button" className="chip" aria-pressed={format === "all"} onClick={() => setFormat("all")}>
               All
             </button>
-            {FORMATS.filter((f) => formatCounts[f.id] || format === f.id).map((f) => (
+            {IDEA_FORMATS.filter((f) => formatCounts[f.id] || format === f.id).map((f) => (
               <button
                 key={f.id}
                 type="button"
@@ -408,7 +408,9 @@ function IdeaRow({
     <div className="idea-item">
     <div className={`idea-row ${alert ? "alert" : ""}`}>
       <div className="top">
-        <span className="pill pill-accent">{FORMAT_LABEL[i.format]}</span>
+        {i.formats.map((f) => (
+          <span key={f} className="pill pill-accent">{FORMAT_LABEL[f]}</span>
+        ))}
         <TagPicker ideaId={i.id} tags={i.tags} />
         {!tile && <span className="plat">{platformsText(i.platforms)}</span>}
         {i.fromClient && <span className="pill pill-paused">{i.requestType === "edit" ? "Client edit brief" : "Client brief"}</span>}

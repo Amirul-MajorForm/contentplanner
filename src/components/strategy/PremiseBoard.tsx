@@ -12,7 +12,7 @@ import {
   sendPremiseToIdeas,
   setPremiseRejected,
 } from "@/app/strategy-actions";
-import { FORMATS, FORMAT_LABEL, PLATFORMS, STAGE_LABEL } from "@/lib/constants";
+import { IDEA_FORMATS, IDEA_PLATFORMS, FORMAT_LABEL, PLATFORM_LABEL, STAGE_LABEL, toIdeaFormat } from "@/lib/constants";
 import { CRITERIA, premiseBand, type Craft, type Critique } from "@/lib/mcif";
 import { Sheet } from "../Sheet";
 import { EvidenceChips, StrategyHeader, Thinking, useRun } from "./common";
@@ -61,6 +61,7 @@ const DEFAULT_PLATFORMS: Record<Format, Platform[]> = {
   tiktok: ["tiktok"],
   carousel: ["ig"],
   static: ["ig"],
+  video: ["ig", "tiktok"],
 };
 
 export function PremiseBoard(p: Props) {
@@ -413,7 +414,7 @@ function DetailSheet({
 }
 
 function SendSheet({ x, clientId, onClose, onBack }: { x: PremiseCard; clientId: string; onClose: () => void; onBack: () => void }) {
-  const [format, setFormat] = useState<Format>(x.format);
+  const [format, setFormat] = useState<Format>(toIdeaFormat(x.format));
   const [platforms, setPlatforms] = useState<Platform[]>(DEFAULT_PLATFORMS[x.format]);
   const { pending, run } = useRun();
   const router = useRouter();
@@ -459,7 +460,7 @@ function SendSheet({ x, clientId, onClose, onBack }: { x: PremiseCard; clientId:
         <div className="field">
           <span className="label" id="send-format">Format</span>
           <div className="chips wrap" role="group" aria-labelledby="send-format">
-            {FORMATS.map((f) => (
+            {IDEA_FORMATS.map((f) => (
               <button key={f.id} type="button" className="chip" aria-pressed={format === f.id} onClick={() => setFormat(f.id)}>{f.label}</button>
             ))}
           </div>
@@ -467,8 +468,8 @@ function SendSheet({ x, clientId, onClose, onBack }: { x: PremiseCard; clientId:
         <div className="field">
           <span className="label" id="send-platforms">Platforms</span>
           <div className="chips wrap" role="group" aria-labelledby="send-platforms">
-            {PLATFORMS.map((pl) => (
-              <button key={pl.id} type="button" className="chip" aria-pressed={platforms.includes(pl.id)} onClick={() => toggle(pl.id)}>{pl.label}</button>
+            {IDEA_PLATFORMS.map((pl) => (
+              <button key={pl} type="button" className="chip" aria-pressed={platforms.includes(pl)} onClick={() => toggle(pl)}>{PLATFORM_LABEL[pl]}</button>
             ))}
           </div>
         </div>

@@ -110,7 +110,7 @@ export function FeedPreview({
                       </span>
                     )}
                     {net === "ig" && t.format === "carousel" && <span className="tile-glyph" aria-hidden="true"><CarouselGlyph /></span>}
-                    {net === "ig" && (t.format === "reel" || t.format === "tiktok") && <span className="tile-glyph" aria-hidden="true"><PlayGlyph /></span>}
+                    {net === "ig" && (t.format === "reel" || t.format === "tiktok" || t.format === "video") && <span className="tile-glyph" aria-hidden="true"><PlayGlyph /></span>}
                     {net === "tiktok" && (
                       <span className="tile-foot">
                         <PlayGlyph /> {isPlanned(t) && t.postDate ? fmtShort(t.postDate) : "Posted"}

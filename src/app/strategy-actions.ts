@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { toIdeaFormat } from "@/lib/constants";
 import { after } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -687,7 +688,7 @@ export async function setPremiseRejected(id: string, rejected: boolean): Promise
 }
 
 const SendZ = z.object({
-  format: z.enum(["reel", "tiktok", "carousel", "static"]),
+  format: z.enum(["reel", "tiktok", "carousel", "static", "video"]),
   platforms: z.array(z.enum(["ig", "tiktok", "fb", "yt_shorts"])).max(4),
 });
 
@@ -719,7 +720,8 @@ export async function sendPremiseToIdeas(id: string, input: z.input<typeof SendZ
         data: {
           clientId: p.clientId,
           title: p.title.slice(0, 200),
-          format: parsed.data.format,
+          format: toIdeaFormat(parsed.data.format),
+          formats: [toIdeaFormat(parsed.data.format)],
           platforms: parsed.data.platforms,
           hook: craft?.hook || null,
           keyMessage: craft?.keyMessage || null,

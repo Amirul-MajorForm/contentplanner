@@ -31,6 +31,8 @@ enum Format {
   tiktok
   carousel
   static
+  /// Ideas use video / static / carousel; reel and tiktok remain for strategy premises and old data.
+  video
 }
 
 enum Platform {
@@ -162,6 +164,8 @@ model Idea {
   driveUrl      String?
   /// A note or label for the Drive link.
   driveNote     String?
+  /// Every format this idea is made in (video, static, carousel). `format` holds the first, for older screens.
+  formats       Format[]   @default([])
   tags          String[]   @default([])
   critiqueScore Int?
   critiquedAt   DateTime?

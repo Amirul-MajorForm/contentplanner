@@ -6,7 +6,7 @@ import type { Format, Platform } from "@prisma/client";
 import { Sheet } from "./Sheet";
 import { useShell } from "./Shell";
 import { useToast } from "./Toast";
-import { FORMATS, PLATFORMS } from "@/lib/constants";
+import { IDEA_FORMATS, IDEA_PLATFORMS, PLATFORM_LABEL, ideaFormats } from "@/lib/constants";
 import { createIdea } from "@/app/actions";
 import { parseBriefShots } from "@/lib/shots";
 
@@ -46,7 +46,7 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
   const [type, setType] = useState<RequestType>(isClient || client.editOnly ? "edit" : "idea");
   const [clientId, setClientId] = useState(client.id);
   const target = clients.find((c) => c.id === clientId) ?? client;
-  const [format, setFormat] = useState<Format>("reel");
+  const [formats, setFormats] = useState<Format[]>(["video"]);
   const [platforms, setPlatforms] = useState<Platform[]>(["ig", "tiktok"]);
   const [aspect, setAspect] = useState<string>("9:16");
   const [f, setF] = useState<Fields>(blank);
@@ -56,8 +56,13 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     try {
       const p = JSON.parse(localStorage.getItem(PREF_KEY) ?? "null");
-      if (p?.format) setFormat(p.format);
-      if (Array.isArray(p?.platforms)) setPlatforms(p.platforms);
+      // Older saved prefs hold one format (reel, tiktok...); newer ones a list.
+      const saved = ideaFormats({ format: p?.format ?? "video", formats: Array.isArray(p?.formats) ? p.formats : undefined });
+      if (saved.length) setFormats(saved);
+      if (Array.isArray(p?.platforms)) {
+        const plats = p.platforms.filter((x: Platform) => IDEA_PLATFORMS.includes(x));
+        if (plats.length) setPlatforms(plats);
+      }
       if (p?.aspect) setAspect(p.aspect);
     } catch {}
   }, []);
@@ -83,13 +88,13 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
     start(async () => {
       // Fields hidden in the shorter edit brief aren't sent, even if typed before switching.
       const fields = type === "edit" ? { ...f, objective: "", keyMessage: "", cta: "" } : f;
-      const res = await createIdea({ ...fields, clientId, requestType: type, format, platforms, aspect: aspect as (typeof ASPECTS)[number] });
+      const res = await createIdea({ ...fields, clientId, requestType: type, formats, platforms, aspect: aspect as (typeof ASPECTS)[number] });
       if (!res.ok) {
         setError(res.error);
         return;
       }
       try {
-        localStorage.setItem(PREF_KEY, JSON.stringify({ format, platforms, aspect }));
+        localStorage.setItem(PREF_KEY, JSON.stringify({ formats, platforms, aspect }));
       } catch {}
       toast(isClient ? "Brief sent to MajorForm" : `Idea added to ${target?.name ?? "the board"}`);
       onClose();
@@ -210,11 +215,21 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
           <div className="span-2 brief-specs">
             <div className="field">
               <span className="label" id="cap-format">
-                Format
+                Format <span className="note">Pick all that apply</span>
               </span>
               <div className="chips wrap" role="group" aria-labelledby="cap-format">
-                {FORMATS.map((x) => (
-                  <button key={x.id} type="button" className="chip" aria-pressed={format === x.id} onClick={() => setFormat(x.id)}>
+                {IDEA_FORMATS.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={formats.includes(x.id)}
+                    onClick={() =>
+                      setFormats((cur) =>
+                        cur.includes(x.id) ? (cur.length > 1 ? cur.filter((y) => y !== x.id) : cur) : IDEA_FORMATS.map((f) => f.id).filter((f) => f === x.id || cur.includes(f)),
+                      )
+                    }
+                  >
                     {x.label}
                   </button>
                 ))}
@@ -234,12 +249,12 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
             </div>
             <div className="field">
               <span className="label" id="cap-platforms">
-                Platforms
+                Platforms <span className="note">Pick all that apply</span>
               </span>
               <div className="chips wrap" role="group" aria-labelledby="cap-platforms">
-                {PLATFORMS.map((p) => (
-                  <button key={p.id} type="button" className="chip" aria-pressed={platforms.includes(p.id)} title={p.label} onClick={() => togglePlatform(p.id)}>
-                    {p.id === "yt_shorts" ? "YT Shorts" : p.label}
+                {IDEA_PLATFORMS.map((p) => (
+                  <button key={p} type="button" className="chip" aria-pressed={platforms.includes(p)} onClick={() => togglePlatform(p)}>
+                    {PLATFORM_LABEL[p]}
                   </button>
                 ))}
               </div>

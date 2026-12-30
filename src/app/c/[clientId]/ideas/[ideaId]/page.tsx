@@ -1,4 +1,5 @@
 import { shotHistory } from "@/lib/ideas";
+import { ideaFormats } from "@/lib/constants";
 import { aiEnabled } from "@/lib/ai";
 import type { Critique } from "@/lib/mcif";
 import type { IdeaBrief } from "@/app/actions";
@@ -36,6 +37,7 @@ export default async function IdeaPage({
     clientId: idea.clientId,
     title: idea.title,
     format: idea.format,
+    formats: ideaFormats(idea),
     platforms: idea.platforms,
     stage: idea.stage,
     ownerId: idea.ownerId,
