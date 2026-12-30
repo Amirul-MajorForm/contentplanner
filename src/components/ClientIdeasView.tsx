@@ -51,7 +51,7 @@ export function ClientIdeasView({ clientId, clientName, ideas }: { clientId: str
                     <TagPicker ideaId={i.id} tags={i.tags} />
                     <span className="plat">{platformsText(i.platforms)}</span>
                     {i.fromClient ? (
-                      <span className="pill pill-scheduled">{i.stage === "idea" ? "Brief sent" : i.stage === "posted" ? "Posted" : "In progress"}</span>
+                      <span className={`pill ${i.stage === "posted" ? "pill-setup" : "pill-live"}`}>{i.stage === "posted" ? "Posted" : "Approved"}</span>
                     ) : i.clientDecision === "approved" ? (
                       <span className="pill pill-live">Approved</span>
                     ) : i.clientDecision === "changes_requested" ? (

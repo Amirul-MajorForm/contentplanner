@@ -434,7 +434,7 @@ function IdeaRow({
       </Link>
       <div className="meta">
         {meta.join(" · ")}
-        {i.sharedWithClient && !i.fromClient && <span className="shared-tag">{CLIENT_TAG[i.clientDecision ?? "shared"]}</span>}
+        {i.sharedWithClient && <span className="shared-tag">{CLIENT_TAG[i.clientDecision ?? "shared"]}</span>}
       </div>
     </div>
     {onDelete && (

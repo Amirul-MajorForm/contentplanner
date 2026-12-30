@@ -158,7 +158,7 @@ export function IdeaDetailView({
                   {STAGE_LABEL[idea.stage]} <Icon name="down" size={12} />
                 </button>
               ) : idea.fromClient ? (
-                <span className="pill pill-paused">{idea.stage === "posted" ? "Posted" : idea.stage === "confirmed" ? "Brief received" : "Brief sent"}</span>
+                <span className={`pill ${idea.stage === "posted" ? "pill-setup" : "pill-live"}`}>{idea.stage === "posted" ? "Posted" : "Approved"}</span>
               ) : idea.clientDecision === "approved" ? (
                 <span className="pill pill-live">Approved</span>
               ) : idea.clientDecision === "changes_requested" ? (

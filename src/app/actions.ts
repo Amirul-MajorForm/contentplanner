@@ -120,8 +120,9 @@ export async function createIdea(input: z.input<typeof CreateIdeaZ>): Promise<Ac
       brief: Object.keys(brief).length ? (brief as Prisma.InputJsonValue) : undefined,
       fromClient,
       ...(editOnly ? { stage: "confirmed" as const } : {}),
-      // A client's brief is theirs to see from the start.
+      // A client's brief is theirs to see from the start, and counts as approved by them.
       sharedWithClient: fromClient,
+      ...(fromClient ? { clientDecision: "approved" as const, clientDecidedAt: new Date(), clientDecidedById: user.id } : {}),
       ownerId: fromClient ? null : user.id,
       createdById: user.id,
       refs: refs.links.length ? { create: refs.links.map((url) => ({ url })) } : undefined,
