@@ -63,15 +63,15 @@ enum SyncStatus {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  name      String
-  email     String   @unique
-  avatarUrl String?
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
+  avatarUrl       String?
   /// Profile colour (hex from AVATAR_COLORS) and optional emoji; null = defaults.
-  avatarColor String?
-  avatarIcon  String?
-  role      Role     @default(member)
-  createdAt DateTime @default(now())
+  avatarColor     String?
+  avatarIcon      String?
+  role            Role      @default(member)
+  createdAt       DateTime  @default(now())
   /// scrypt hash; null until the person accepts their invite.
   passwordHash    String?
   /// SHA-256 of the one-time invite / reset link token.
@@ -86,48 +86,51 @@ model User {
   client          Client?   @relation("ClientUsers", fields: [clientId], references: [id], onDelete: SetNull)
   ideaDecisions   Idea[]    @relation("IdeaDecider")
 
-  ownedIdeas   Idea[]     @relation("IdeaOwner")
-  createdIdeas Idea[]     @relation("IdeaCreator")
-  votes        Vote[]
-  comments     Comment[]
-  shotsDone    Shot[]
-  activities   Activity[]
-  versions     StrategyVersion[]
-  editsCreated   Edit[]         @relation("EditCreator")
-  editsApproved  Edit[]         @relation("EditApprover")
-  editUploads    EditVersion[]
-  editComments   EditComment[]  @relation("EditCommentAuthor")
-  editResolved   EditComment[]  @relation("EditCommentResolver")
-  documents        Document[]        @relation("DocumentCreator")
-  documentComments DocumentComment[] @relation("DocumentCommenter")
-  shotChanges      ShotChange[]      @relation("ShotChanger")
+  ownedIdeas        Idea[]            @relation("IdeaOwner")
+  createdIdeas      Idea[]            @relation("IdeaCreator")
+  votes             Vote[]
+  comments          Comment[]
+  shotsDone         Shot[]
+  activities        Activity[]
+  versions          StrategyVersion[]
+  editsCreated      Edit[]            @relation("EditCreator")
+  editsApproved     Edit[]            @relation("EditApprover")
+  editUploads       EditVersion[]
+  editComments      EditComment[]     @relation("EditCommentAuthor")
+  editResolved      EditComment[]     @relation("EditCommentResolver")
+  documents         Document[]        @relation("DocumentCreator")
+  documentComments  DocumentComment[] @relation("DocumentCommenter")
+  shotChanges       ShotChange[]      @relation("ShotChanger")
+  notifications     Notification[]    @relation("NotificationsFor")
+  notificationsSent Notification[]    @relation("NotificationsBy")
 }
 
 model Client {
-  id        String   @id @default(cuid())
-  name      String
-  accent    Accent   @default(blue)
+  id           String   @id @default(cuid())
+  name         String
+  accent       Accent   @default(blue)
   /// ContentLab highlight colour for this client (hex). Null means the default ink.
-  color     String?
-  archived  Boolean  @default(false)
+  color        String?
+  archived     Boolean  @default(false)
   /// Edit-only client: they shoot and send footage, we edit. Hides Strategy and
   /// Shoots, and their briefs go straight to confirmed.
   /// The tags this brand files its ideas under (e.g. Retail, Bakery). Team manages the list; team and client pick from it.
-  ideaTags  String[] @default([])
-  editOnly  Boolean  @default(false)
+  ideaTags     String[] @default([])
+  editOnly     Boolean  @default(false)
   /// Handles shown on the feed preview, without the @.
   igHandle     String?
   tiktokHandle String?
-  createdAt DateTime @default(now())
+  createdAt    DateTime @default(now())
 
-  ideas    Idea[]
-  strategy Strategy?
-  premises Premise[]
-  edits    Edit[]
-  carousels Carousel[]
-  documents Document[]
-  brandKit  BrandKit?
-  users    User[]    @relation("ClientUsers")
+  ideas         Idea[]
+  strategy      Strategy?
+  premises      Premise[]
+  edits         Edit[]
+  carousels     Carousel[]
+  documents     Document[]
+  brandKit      BrandKit?
+  users         User[]         @relation("ClientUsers")
+  notifications Notification[]
 }
 
 model Idea {
@@ -172,24 +175,24 @@ model Idea {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
-  client       Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  owner        User?         @relation("IdeaOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  createdBy    User?         @relation("IdeaCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  client            Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  owner             User?           @relation("IdeaOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdBy         User?           @relation("IdeaCreator", fields: [createdById], references: [id], onDelete: SetNull)
   /// Visible to the client's logins.
   sharedWithClient  Boolean         @default(false)
   clientDecision    ClientDecision?
   clientDecidedAt   DateTime?
   clientDecidedById String?
   clientDecidedBy   User?           @relation("IdeaDecider", fields: [clientDecidedById], references: [id], onDelete: SetNull)
-  refs         IdeaRef[]
-  votes        Vote[]
-  comments     Comment[]
-  shots        Shot[]
-  frameioLinks FrameioLink[]
-  activities   Activity[]
-  premise      Premise?
-  edits        Edit[]
-  carousels    Carousel[]
+  refs              IdeaRef[]
+  votes             Vote[]
+  comments          Comment[]
+  shots             Shot[]
+  frameioLinks      FrameioLink[]
+  activities        Activity[]
+  premise           Premise?
+  edits             Edit[]
+  carousels         Carousel[]
 
   @@index([clientId, stage])
 }
@@ -378,7 +381,7 @@ model Strategy {
   pillarsApprovedAt DateTime?
 
   /// How playful ideas should be: 1 strictly professional to 5 out of this world
-  funLevel Int @default(3)
+  funLevel  Int      @default(3)
   /// Platform ids the content is planned for, chosen after positioning
   platforms String[] @default([])
 
@@ -533,7 +536,7 @@ model EditVersion {
 }
 
 model EditComment {
-  id           String    @id @default(cuid())
+  id           String   @id @default(cuid())
   versionId    String
   parentId     String?
   userId       String?
@@ -543,11 +546,11 @@ model EditComment {
   /// Drawn highlights on the frame at timeSec: [{ t: "arrow" | "box", x1, y1, x2, y2 }], 0..1 of the video frame.
   annotation   Json?
   /// Team-only note, never shown to client logins.
-  internal     Boolean   @default(false)
-  resolved     Boolean   @default(false)
+  internal     Boolean  @default(false)
+  resolved     Boolean  @default(false)
   resolvedById String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   version    EditVersion   @relation(fields: [versionId], references: [id], onDelete: Cascade)
   parent     EditComment?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
@@ -605,20 +608,20 @@ model CarouselPhoto {
 
 /// A MajorSignal export of one of the client's own social accounts, plus Claude's digest of it.
 model SocialAnalysis {
-  id         String    @id @default(cuid())
-  strategyId String
-  platform   String
-  handle     String?
-  fileName   String
+  id            String    @id @default(cuid())
+  strategyId    String
+  platform      String
+  handle        String?
+  fileName      String
   /// The uploaded export, as parsed JSON
-  data       Json
+  data          Json
   /// SocialDigest: what works, what doesn't, opportunity areas
-  digest     Json?
-  digestedAt DateTime?
+  digest        Json?
+  digestedAt    DateTime?
   /// Set when an analysis starts in the background; cleared when it ends
   analysingAt   DateTime?
   analysisError String?
-  createdAt  DateTime  @default(now())
+  createdAt     DateTime  @default(now())
 
   strategy Strategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
 
@@ -660,18 +663,18 @@ model DocumentComment {
 
 /// One per client: logos, colours, fonts, voice and imagery. Fed to Claude as brand context.
 model BrandKit {
-  id        String   @id @default(cuid())
-  clientId  String   @unique
+  id          String   @id @default(cuid())
+  clientId    String   @unique
   /// [{ name, hex, role }]
-  colors    Json     @default("[]")
+  colors      Json     @default("[]")
   /// [{ name, role, url, note }]
-  fonts     Json     @default("[]")
+  fonts       Json     @default("[]")
   /// { tone, weSay, weAvoid, sample }
-  voice     Json     @default("{}")
-  imagery   String?
-  guideUrl  String?
-  notes     String?
-  updatedAt DateTime @updatedAt
+  voice       Json     @default("{}")
+  imagery     String?
+  guideUrl    String?
+  notes       String?
+  updatedAt   DateTime @updatedAt
   updatedById String?
 
   client Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -679,16 +682,46 @@ model BrandKit {
 }
 
 model BrandLogo {
-  id         String   @id @default(cuid())
-  kitId      String
-  key        String
-  name       String
+  id        String   @id @default(cuid())
+  kitId     String
+  key       String
+  name      String
   /// Preview background: light or dark
-  bg         String   @default("light")
-  width      Int?
-  height     Int?
-  uploaded   Boolean  @default(false)
-  createdAt  DateTime @default(now())
+  bg        String   @default("light")
+  width     Int?
+  height    Int?
+  uploaded  Boolean  @default(false)
+  createdAt DateTime @default(now())
 
   kit BrandKit @relation(fields: [kitId], references: [id], onDelete: Cascade)
+}
+
+/// Something for one person to look at: they were tagged, or someone replied in their thread.
+model Notification {
+  id        String    @id @default(cuid())
+  /// Who it is for.
+  userId    String
+  /// Who did it.
+  actorId   String?
+  /// "mention" or "reply"
+  type      String
+  clientId  String
+  ideaId    String?
+  editId    String?
+  /// The comment it points at (an idea Comment or an EditComment).
+  commentId String?
+  /// What it's about, e.g. the idea or video title.
+  title     String
+  /// The comment as plain text, shortened.
+  snippet   String
+  /// Where clicking it goes.
+  href      String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user   User   @relation("NotificationsFor", fields: [userId], references: [id], onDelete: Cascade)
+  actor  User?  @relation("NotificationsBy", fields: [actorId], references: [id], onDelete: SetNull)
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
 }

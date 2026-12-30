@@ -277,10 +277,10 @@ function IdeaThread({
     });
   };
   return (
-    <article className={`ic-thread ${c.internal ? "internal" : ""}`}>
+    <article id={`cmt-${c.id}`} className={`ic-thread ${c.internal ? "internal" : ""}`}>
       <IdeaCommentBody c={c} viewer={viewer} />
       {replies.map((r) => (
-        <div key={r.id} className="ic-reply">
+        <div key={r.id} id={`cmt-${r.id}`} className="ic-reply">
           <IdeaCommentBody c={r} viewer={viewer} />
         </div>
       ))}

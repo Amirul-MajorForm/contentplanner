@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { canSeeClient, requireTeam, requireUser } from "@/lib/auth";
 import type { ActionResult } from "./actions";
+import { notifyComment } from "@/lib/notify";
 
 const NO_ACCESS = { ok: false as const, error: "You don't have access to that." };
 const revalidate = (clientId: string) => revalidatePath(`/c/${clientId}`, "layout");
@@ -47,7 +48,21 @@ export async function addIdeaComment(ideaId: string, input: z.input<typeof Comme
     parentId = parent.parentId ?? parent.id;
     internal = parent.internal;
   }
-  await db.comment.create({ data: { ideaId, userId: user.id, body: p.data.body, internal, parentId } });
+  const created = await db.comment.create({ data: { ideaId, userId: user.id, body: p.data.body, internal, parentId } });
+  const info = await db.idea.findUnique({ where: { id: ideaId }, select: { title: true, sharedWithClient: true } });
+  const thread = parentId ? await db.comment.findMany({ where: { OR: [{ id: parentId }, { parentId }] }, select: { userId: true } }) : [];
+  await notifyComment({
+    actorId: user.id,
+    clientId: idea.clientId,
+    body: p.data.body,
+    internal,
+    clientCanSee: !!info?.sharedWithClient,
+    title: info?.title ?? "an idea",
+    ideaId,
+    href: `/c/${idea.clientId}/ideas/${ideaId}#cmt-${created.id}`,
+    commentId: created.id,
+    threadUserIds: thread.map((t) => t.userId),
+  });
   await db.idea.update({ where: { id: ideaId }, data: { updatedAt: new Date() } });
   revalidate(idea.clientId);
   return { ok: true };

@@ -2348,3 +2348,36 @@ select.shots-input { cursor: pointer; }
 .ic-thread.internal { background: color-mix(in srgb, var(--warn-bg) 35%, transparent); border-radius: 10px; padding: 4px 8px 6px; }
 .ic-reply { margin-left: 40px; padding-left: 12px; border-left: 2px solid var(--border); }
 .ic-actions { margin-left: 40px; padding: 0 0 2px; }
+
+/* ---------- Notifications ---------- */
+.notif-icon { position: relative; display: inline-grid; place-items: center; }
+.notif-badge {
+  position: absolute; top: -6px; right: -9px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+  background: var(--bad); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+/* A dot on the phone menu buttons, since the bell lives in the menu. */
+.shell[data-unread] button[aria-label="Open menu"] { position: relative; }
+.shell[data-unread] button[aria-label="Open menu"]::after {
+  content: ""; position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 999px;
+  background: var(--bad); box-shadow: 0 0 0 2px var(--surface);
+}
+.notif-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.notif-empty { padding: 12px 0 4px; line-height: 1.5; }
+.notif-list { display: flex; flex-direction: column; gap: 2px; max-height: min(60vh, 520px); overflow-y: auto; margin: 0 -8px; }
+.notif {
+  display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; padding: 10px 8px; border: 0; border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.notif:hover, .notif:focus-visible { background: var(--surface-hover); outline: none; }
+.notif-dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 999px; background: transparent; }
+.notif.unread .notif-dot { background: var(--accent); }
+.notif-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.notif-line { font-size: 14px; line-height: 1.4; color: var(--text-secondary); }
+.notif-line strong { color: var(--text-primary); font-weight: 600; }
+.notif:not(.unread) .notif-line { color: var(--text-muted); }
+.notif-snippet { font-size: 13px; color: var(--text-secondary); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* The comment a notification links to. */
+.ic-thread:target, .ic-reply:target, .thread:target { animation: cmt-flash 2.4s ease; }
+@keyframes cmt-flash { 0%, 40% { background: color-mix(in srgb, var(--accent) 14%, transparent); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .ic-thread:target, .ic-reply:target, .thread:target { animation: none; outline: 2px solid var(--accent); } }

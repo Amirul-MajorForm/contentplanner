@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { notifyComment } from "@/lib/notify";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -251,7 +252,7 @@ export async function addComment(versionId: string, input: z.input<typeof Commen
     if (!parent || parent.versionId !== versionId || (!user.isTeam && parent.internal)) return { ok: false, error: "That comment no longer exists" };
     internal = parent.internal; // replies stay in their thread's audience
   }
-  await db.editComment.create({
+  const created = await db.editComment.create({
     data: {
       versionId,
       userId: user.id,
@@ -265,6 +266,22 @@ export async function addComment(versionId: string, input: z.input<typeof Commen
     },
   });
   await db.edit.update({ where: { id: v.editId }, data: { updatedAt: new Date() } });
+  const thread = p.data.parentId
+    ? await db.editComment.findMany({ where: { OR: [{ id: p.data.parentId }, { parentId: p.data.parentId }] }, select: { userId: true } })
+    : [];
+  await notifyComment({
+    actorId: user.id,
+    clientId: v.edit.clientId,
+    body: p.data.body,
+    internal,
+    clientCanSee: v.edit.sharedWithClient,
+    title: `${v.edit.title} (v${v.number})`,
+    editId: v.editId,
+    href: `/c/${v.edit.clientId}/edits/${v.editId}?v=${v.number}#c-${p.data.parentId ?? created.id}`,
+    // Point at the thread, which is what the review page can scroll to.
+    commentId: p.data.parentId ?? created.id,
+    threadUserIds: thread.map((t) => t.userId),
+  });
   revalidate(v.edit.clientId);
   return { ok: true };
 }

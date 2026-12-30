@@ -14,6 +14,8 @@ import { Avatar } from "./Avatar";
 import { ProfileSheet } from "./ProfileSheet";
 import { ClientTour } from "./ClientTour";
 import { finishTour } from "@/app/profile-actions";
+import { NotificationsSheet } from "./Notifications";
+import { unreadCount } from "@/app/notification-actions";
 
 export type ShellClient = { id: string; name: string; accent: Accent; color: string | null; editOnly?: boolean; ideaTags?: string[] };
 export type ShellUser = {
@@ -25,6 +27,8 @@ export type ShellUser = {
   isTeam: boolean;
   isAdmin: boolean;
   tourSeen?: boolean;
+  /** Unread notifications when the page loaded. */
+  unread?: number;
 };
 
 type ShellCtx = {
@@ -78,6 +82,21 @@ export function Shell({
   const pathname = usePathname();
   const router = useRouter();
   const [drawer, setDrawer] = useState(false);
+  const [unread, setUnread] = useState(user.unread ?? 0);
+  const [notifOpen, setNotifOpen] = useState(false);
+  // Keep the count fresh: on every page change, and every minute while the tab is open.
+  useEffect(() => {
+    let live = true;
+    const check = () => {
+      if (document.visibilityState === "visible") unreadCount().then((n) => live && setUnread(n)).catch(() => {});
+    };
+    check();
+    const t = setInterval(check, 60_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [pathname]);
   const [capture, setCapture] = useState(false);
   const [profile, setProfile] = useState(false);
   const [addClient, setAddClient] = useState(false);
@@ -219,7 +238,7 @@ export function Shell({
           // The client's colour replaces the black highlights, in light and dark mode alike.
           <style>{`:root:root,:root[data-theme]{--ink:${client.color};--on-ink:${onColor(client.color)};--client-color:${client.color}}`}</style>
         )}
-        <div className={`shell ${onDetail ? "" : "has-bottom-nav"}`} data-sb={rail ? "rail" : "full"}>
+        <div className={`shell ${onDetail ? "" : "has-bottom-nav"}`} data-sb={rail ? "rail" : "full"} data-unread={unread > 0 ? "" : undefined}>
           <div className="scrim only-mobile" data-open={drawer} onClick={() => setDrawer(false)} />
           <aside className="sidebar" data-open={drawer} aria-label="Main menu">
             <div className="sb-group sb-top">
@@ -297,6 +316,22 @@ export function Shell({
             </nav>
 
             <div className="sb-group sb-bottom">
+              <button
+                type="button"
+                className="nav-item"
+                onClick={() => {
+                  setDrawer(false);
+                  setNotifOpen(true);
+                }}
+                data-tip={rail ? (unread ? `Notifications (${unread})` : "Notifications") : undefined}
+                aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+              >
+                <span className="notif-icon">
+                  <Icon name="bell" />
+                  {unread > 0 && <span className="notif-badge">{unread > 99 ? "99+" : unread}</span>}
+                </span>
+                <span className="sb-text">Notifications</span>
+              </button>
               {user.isTeam && (
                 <Link href={`${base}/people`} className="nav-item" aria-current={section === "people" ? "page" : undefined} data-tip={rail ? "People" : undefined}>
                   <Icon name="users" />
@@ -355,6 +390,7 @@ export function Shell({
           )}
 
           {capture && <QuickCapture onClose={() => setCapture(false)} />}
+          {notifOpen && <NotificationsSheet isTeam={user.isTeam} onClose={() => setNotifOpen(false)} onUnread={setUnread} />}
           {addClient && <AddClientSheet onClose={() => setAddClient(false)} />}
           {tour && <ClientTour firstName={user.name.trim().split(/\s+/)[0] || client.name} onClose={closeTour} />}
           {profile && <ProfileSheet user={user} onClose={() => setProfile(false)} />}
